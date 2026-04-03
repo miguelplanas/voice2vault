@@ -1,0 +1,16 @@
+# Transcriptor - Audio to Obsidian Markdown
+# Python dependencies
+
+# Google Gemini AI API
+google-genai
+
+# Environment variables
+python-dotenv>=1.0.0
+
+# Audio processing (optional but recommended)
+# ffmpeg-python>=0.2.0  # Alternative to subprocess calls
+
+# Development dependencies (optional)
+# pytest>=7.0.0
+# black>=22.0.0
+# mypy>=1.0.0
