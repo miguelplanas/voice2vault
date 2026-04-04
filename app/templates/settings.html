@@ -72,11 +72,11 @@
                value="{{ env.get('V2V_OPENAI_API_KEY', '') }}"
                placeholder="sk-…" autocomplete="off" />
       </label>
-      <label>Anthropic
+      {# <label>Anthropic
         <input type="password" name="anthropic_api_key"
                value="{{ env.get('V2V_ANTHROPIC_API_KEY', '') }}"
                placeholder="sk-ant-…" autocomplete="off" />
-      </label>
+      </label> #}
       <label>Google AI Studio <span class="hint" style="display:inline">(Gemini ASR + LLM)</span>
         <input type="password" name="google_api_key"
                value="{{ env.get('V2V_GOOGLE_API_KEY', '') }}"
@@ -87,7 +87,7 @@
                value="{{ env.get('V2V_GROQ_API_KEY', '') }}"
                placeholder="gsk_…" autocomplete="off" />
       </label>
-      <label>OpenRouter
+      {# <label>OpenRouter
         <input type="password" name="openrouter_api_key"
                value="{{ env.get('V2V_OPENROUTER_API_KEY', '') }}"
                placeholder="sk-or-…" autocomplete="off" />
@@ -96,7 +96,7 @@
         <input type="password" name="mistral_api_key"
                value="{{ env.get('V2V_MISTRAL_API_KEY', '') }}"
                placeholder="…" autocomplete="off" />
-      </label>
+      </label> #}
     </div>
 
   </div>

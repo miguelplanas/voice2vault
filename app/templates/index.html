@@ -76,24 +76,45 @@
 
   <div class="card-section">
     <h3>Files</h3>
-    <label>Audio Recording
-      <div class="upload-zone" id="drop-zone" onclick="document.getElementById('audio-input').click()">
-        <div class="upload-title">Drop audio file or click to browse</div>
-        <div class="upload-hint" id="file-label">MP3 · WAV · M4A · FLAC · OGG · AAC</div>
+    <div class="files-grid">
+      <div>
+        <label>Audio</label>
+        <div class="upload-zone" id="drop-zone" onclick="document.getElementById('audio-input').click()">
+          <div class="upload-prompt" id="audio-prompt">
+            <div class="upload-title">Drop audio or click to browse</div>
+          </div>
+          <div class="upload-file" id="audio-file" style="display:none">
+            <div class="file-meta">
+              <div class="file-name" id="file-name"></div>
+              <div class="file-size" id="file-size"></div>
+            </div>
+            <button type="button" class="file-remove" onclick="removeFile()" title="Remove">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+          <input type="file" id="audio-input" name="audio"
+                 accept=".mp3,.wav,.m4a,.flac,.ogg,.aac,.wma,.opus" required>
+        </div>
       </div>
-      <input type="file" id="audio-input" name="audio"
-             accept=".mp3,.wav,.m4a,.flac,.ogg,.aac,.wma,.opus" required>
-      <div class="file-preview" id="file-preview">
-        <span class="file-info">
-          <div class="file-name" id="file-name"></div>
-          <div class="file-size" id="file-size"></div>
-        </span>
-        <button type="button" class="file-remove" onclick="removeFile()">×</button>
+      <div>
+        <label>Slides <span class="optional-tag">(optional)</span></label>
+        <div class="upload-zone" id="slides-drop-zone" onclick="document.getElementById('slides-input').click()">
+          <div class="upload-prompt" id="slides-prompt">
+            <div class="upload-title">Drop PDF or click to browse</div>
+          </div>
+          <div class="upload-file" id="slides-file" style="display:none">
+            <div class="file-meta">
+              <div class="file-name" id="slides-file-name"></div>
+              <div class="file-size" id="slides-file-size"></div>
+            </div>
+            <button type="button" class="file-remove" onclick="removeSlides()" title="Remove">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+          <input type="file" id="slides-input" name="slides" accept=".pdf">
+        </div>
       </div>
-    </label>
-    <label>Slides <span style="color:var(--t-muted); font-style:italic; text-transform:none; letter-spacing:0">(optional PDF)</span>
-      <input type="file" name="slides" accept=".pdf" />
-    </label>
+    </div>
   </div>
 
   <progress id="progress-bar" max="100"></progress>
@@ -214,14 +235,44 @@
   function showFilePreview(file) {
     document.getElementById('file-name').textContent = file.name;
     document.getElementById('file-size').textContent = formatBytes(file.size);
-    document.getElementById('file-preview').classList.add('visible');
-    zone.style.display = 'none';
+    document.getElementById('audio-prompt').style.display = 'none';
+    document.getElementById('audio-file').style.display = 'flex';
   }
 
   function removeFile() {
     document.getElementById('audio-input').value = '';
-    document.getElementById('file-preview').classList.remove('visible');
-    zone.style.display = '';
+    document.getElementById('audio-prompt').style.display = '';
+    document.getElementById('audio-file').style.display = 'none';
+  }
+
+  // Slides
+  const slidesZone = document.getElementById('slides-drop-zone');
+  slidesZone.addEventListener('dragover', e => { e.preventDefault(); slidesZone.classList.add('dragover'); });
+  slidesZone.addEventListener('dragleave', () => slidesZone.classList.remove('dragover'));
+  slidesZone.addEventListener('drop', e => {
+    e.preventDefault(); slidesZone.classList.remove('dragover');
+    const f = e.dataTransfer.files[0];
+    if (f && f.name.toLowerCase().endsWith('.pdf')) {
+      document.getElementById('slides-input').files = e.dataTransfer.files;
+      showSlidesPreview(f);
+    }
+  });
+
+  document.getElementById('slides-input').addEventListener('change', function() {
+    if (this.files[0]) showSlidesPreview(this.files[0]);
+  });
+
+  function showSlidesPreview(file) {
+    document.getElementById('slides-file-name').textContent = file.name;
+    document.getElementById('slides-file-size').textContent = formatBytes(file.size);
+    document.getElementById('slides-prompt').style.display = 'none';
+    document.getElementById('slides-file').style.display = 'flex';
+  }
+
+  function removeSlides() {
+    document.getElementById('slides-input').value = '';
+    document.getElementById('slides-prompt').style.display = '';
+    document.getElementById('slides-file').style.display = 'none';
   }
 
   function formatBytes(bytes) {

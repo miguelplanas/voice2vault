@@ -137,9 +137,6 @@ hr {
 }
 
 .sidebar-brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
   padding: 0 1.25rem;
   margin-bottom: 2.25rem;
   text-decoration: none;
@@ -147,33 +144,10 @@ hr {
 
 .sidebar-brand:hover { text-decoration: none; }
 
-.sidebar-brand .brand-mark {
-  width: 36px;
-  height: 36px;
-  background: var(--purple-bg);
-  border: 1px solid rgba(157,133,212,0.2);
-  border-radius: var(--r-md);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  transition: background 0.2s, border-color 0.2s;
-}
-.sidebar-brand:hover .brand-mark {
-  background: rgba(157,133,212,0.15);
-  border-color: rgba(157,133,212,0.35);
-}
-
-.sidebar-brand .brand-mark svg {
-  width: 18px;
-  height: 18px;
-  fill: var(--t-primary);
-}
-
 .sidebar-brand .brand-name {
   font-family: var(--font-brand);
-  font-weight: 600;
-  font-size: 1.15rem;
+  font-weight: 700;
+  font-size: 1.75rem;
   color: var(--purple);
   letter-spacing: -0.03em;
   line-height: 1;
@@ -480,62 +454,129 @@ button.outline:hover {
 /* ── Upload Zone ─────────────────────────────────────────────────────────── */
 .upload-zone {
   background: var(--s-high);
-  border: 1px dashed var(--s-top);
-  border-radius: var(--r-md);
-  padding: 1rem 1.25rem;
+  border: 1.5px dashed var(--s-top);
+  border-radius: var(--r-lg);
+  padding: 1.5rem 1.25rem;
   text-align: center;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
+  transition: background 0.2s, border-color 0.2s, transform 0.15s;
   margin-top: 0.4rem;
+  position: relative;
+  overflow: hidden;
+  min-height: 5.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.upload-zone::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, var(--purple-bg) 0%, transparent 70%);
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
 }
 
 .upload-zone:hover, .upload-zone.dragover {
   background: var(--s-top);
-  border-color: var(--accent-dim);
+  border-color: var(--purple-dim);
+  transform: translateY(-1px);
 }
+
+.upload-zone:hover::before, .upload-zone.dragover::before {
+  opacity: 1;
+}
+
 .upload-zone input[type="file"] { display: none; }
 
-.upload-title { color: var(--t-primary); font-weight: 500; font-size: 0.875rem; }
-.upload-hint  { font-size: 0.75rem; color: var(--t-muted); margin-top: 0.15rem; }
+.upload-prompt {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+}
 
-/* File preview badge */
-.file-preview {
+.upload-title { color: var(--t-primary); font-weight: 500; font-size: 0.875rem; }
+
+.optional-tag {
+  color: var(--t-muted);
+  font-style: italic;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.75rem;
+  font-family: var(--font-body);
+}
+
+/* File preview inside dropzone */
+.upload-file {
+  position: relative;
+  z-index: 1;
   display: none;
   align-items: center;
-  gap: 0.6rem;
-  background: var(--s-top);
-  border-radius: var(--r-md);
-  padding: 0.5rem 0.75rem;
-  margin-top: 0.5rem;
+  gap: 0.75rem;
+  text-align: left;
+  padding: 0.25rem 0;
+  width: 100%;
 }
-.file-preview.visible { display: flex; }
-.file-preview .file-info {
+
+.upload-file .file-meta {
   flex: 1;
   min-width: 0;
 }
-.file-preview .file-name {
+
+.upload-file .file-name {
   font-size: 0.85rem;
+  font-weight: 600;
   color: var(--t-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.file-preview .file-size {
-  font-size: 0.72rem;
+
+.upload-file .file-size {
+  font-size: 0.7rem;
   color: var(--t-muted);
   font-family: var(--font-mono);
 }
-.file-preview .file-remove {
-  background: none;
-  border: none;
+
+.upload-file .file-remove {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--s-mid);
+  border: 1px solid var(--s-top);
   color: var(--t-muted);
   cursor: pointer;
-  padding: 0.2rem;
-  font-size: 1rem;
-  line-height: 1;
-  transition: color 0.12s;
+  padding: 0.35rem;
+  border-radius: var(--r-sm);
+  transition: color 0.12s, background 0.12s, border-color 0.12s;
+  flex-shrink: 0;
 }
-.file-preview .file-remove:hover { color: var(--error); }
+
+.upload-file .file-remove svg {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
+.upload-file .file-remove:hover {
+  color: var(--error);
+  background: var(--error-bg);
+  border-color: rgba(184,112,112,0.3);
+}
+
+/* Files 2-column grid */
+.files-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+@media (max-width: 580px) {
+  .files-grid { grid-template-columns: 1fr; }
+}
 
 /* ── Badges ──────────────────────────────────────────────────────────────── */
 .badge {
