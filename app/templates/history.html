@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% set active_page = 'history' %}
+{% block title %}History — Voice2Vault{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>History</h1>
+  <p>All transcription jobs and their generated notes.</p>
+</div>
+
+<form method="get" action="/history" class="card-section mb-lg">
+  <div class="grid-3">
+    <div>
+      <label style="margin-top:0">Subject
+        <select name="subject_id">
+          <option value="">All subjects</option>
+          {% for s in subjects %}
+          <option value="{{ s.id }}" {% if filters.subject_id == s.id %}selected{% endif %}>{{ s.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    <div>
+      <label style="margin-top:0">Class Type
+        <select name="class_type">
+          <option value="">All types</option>
+          {% for ct in class_types %}
+          <option value="{{ ct.value }}" {% if filters.class_type == ct %}selected{% endif %}>{{ ct.value|capitalize }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    <div>
+      <label style="margin-top:0">Status
+        <select name="status">
+          <option value="">All statuses</option>
+          {% for s in job_statuses %}
+          <option value="{{ s.value }}" {% if filters.status == s %}selected{% endif %}>{{ s.value|capitalize }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+  </div>
+  <div class="flex gap-sm mt-md">
+    <button type="submit" class="btn-secondary w-auto">Filter</button>
+    {% if filters.subject_id or filters.class_type or filters.status %}
+    <a href="/history" class="btn btn-secondary w-auto">Clear</a>
+    {% endif %}
+  </div>
+</form>
+
+{% if jobs %}
+<table class="data-table">
+  <thead>
+    <tr>
+      <th>Subject</th>
+      <th>Unit</th>
+      <th>Class</th>
+      <th>File</th>
+      <th>Duration</th>
+      <th>Status</th>
+      <th>Date</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for job in jobs %}
+    <tr>
+      <td>{{ job.subject_name or '—' }}</td>
+      <td>
+        Unit {{ job.topic_number or '—' }}
+        {% if job.topic_name %}<br><small>{{ job.topic_name }}</small>{% endif %}
+      </td>
+      <td>{{ job.class_type.value|capitalize if job.class_type else '—' }} {{ job.class_number }}</td>
+      <td><small>{{ job.audio_filename }}</small></td>
+      <td>
+        {% if job.audio_duration_seconds %}
+          {{ '%02d'|format(job.audio_duration_seconds // 3600) }}:{{ '%02d'|format((job.audio_duration_seconds % 3600) // 60) }}:{{ '%02d'|format(job.audio_duration_seconds % 60) }}
+        {% else %}—{% endif %}
+      </td>
+      <td><span class="badge badge-{{ job.status.value }}">{{ job.status.value }}</span></td>
+      <td><small>{{ job.created_at.strftime('%Y-%m-%d') if job.created_at else '—' }}</small></td>
+      <td>
+        {% if job.status.value == 'completed' %}
+        <a href="/lecture/{{ job.id }}">View</a>
+        {% elif job.status.value == 'failed' %}
+        <a href="/status/{{ job.id }}">Details</a>
+        {% else %}
+        <a href="/status/{{ job.id }}">Status</a>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<div class="pagination">
+  {% if page > 1 %}
+  <a href="/history?page={{ page - 1 }}{% if filters.subject_id %}&subject_id={{ filters.subject_id }}{% endif %}" class="btn btn-secondary">← Prev</a>
+  {% endif %}
+  {% if has_more %}
+  <a href="/history?page={{ page + 1 }}{% if filters.subject_id %}&subject_id={{ filters.subject_id }}{% endif %}" class="btn btn-secondary">Next →</a>
+  {% endif %}
+</div>
+
+{% else %}
+<div style="text-align:center; padding:4rem 0">
+  <div style="font-size:2rem; margin-bottom:1rem; opacity:0.2">≡</div>
+  <p>No transcriptions yet.</p>
+  <a href="/" class="btn btn-primary mt-md" style="display:inline-flex">Start your first capture</a>
+</div>
+{% endif %}
+{% endblock %}

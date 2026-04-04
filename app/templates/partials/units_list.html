@@ -1,0 +1,36 @@
+{% if units %}
+<div class="units-list">
+  {% for u in units %}
+  <div class="unit-row">
+    <span class="unit-info">
+      <span class="unit-num">{{ u.number }}</span>
+      Unit {{ u.number }}
+    </span>
+    <button type="button" class="btn-danger"
+            hx-delete="/settings/subjects/{{ subject_id }}/units/{{ u.id }}"
+            hx-target="closest .units-container"
+            hx-swap="innerHTML"
+            hx-confirm="Remove Unit {{ u.number }}?">
+      Remove
+    </button>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<p style="font-size:0.8rem; color:var(--t-muted); margin-bottom:0.5rem">No units.</p>
+{% endif %}
+
+<form hx-post="/settings/subjects/{{ subject_id }}/units"
+      hx-target="closest .units-container"
+      hx-swap="innerHTML"
+      hx-on::after-request="this.reset()"
+      style="display:flex; gap:0.5rem; margin-top:0.625rem; align-items:flex-end">
+  <div>
+    <label style="margin-top:0">Unit #</label>
+    <input type="number" name="number" min="1" max="99" placeholder="e.g. 3"
+           style="width:5.5rem; padding:0.45rem 0.65rem" required />
+  </div>
+  <button type="submit" class="btn-primary w-auto" style="padding:0.5rem 0.875rem; font-size:0.825rem">
+    + Add
+  </button>
+</form>

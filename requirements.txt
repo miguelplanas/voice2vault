@@ -1,16 +1,36 @@
-# Transcriptor - Audio to Obsidian Markdown
-# Python dependencies
+# ── Web framework ─────────────────────────────────────────────────────────
+fastapi>=0.111.0
+uvicorn[standard]>=0.29.0
+jinja2>=3.1.4
+python-multipart>=0.0.9
+aiofiles>=23.0.0
 
-# Google Gemini AI API
-google-genai
+# ── Database ──────────────────────────────────────────────────────────────
+aiosqlite>=0.20.0
 
-# Environment variables
+# ── Configuration ─────────────────────────────────────────────────────────
+pydantic>=2.7.0
+pydantic-settings>=2.3.0
 python-dotenv>=1.0.0
 
-# Audio processing (optional but recommended)
-# ffmpeg-python>=0.2.0  # Alternative to subprocess calls
+# ── ASR — local (faster-whisper) ──────────────────────────────────────────
+faster-whisper>=1.0.0
 
-# Development dependencies (optional)
-# pytest>=7.0.0
-# black>=22.0.0
-# mypy>=1.0.0
+# ── LLM — custom wrapper over 3 official SDKs ─────────────────────────────
+# Supports: openai, anthropic, google (AI Studio), groq, ollama, lmstudio,
+# openrouter, mistral, vllm — via "provider:model" string format.
+# No LiteLLM (supply-chain attack March 2026, v1.82.7-v1.82.8).
+openai>=1.30.0
+anthropic>=0.28.0
+google-genai>=1.0.0
+
+# ── PDF text extraction (optional slides context) ─────────────────────────
+pymupdf>=1.24.0
+
+# ── Audio processing (system dependency: ffmpeg must be installed) ─────────
+# No Python package needed — uses subprocess calls to ffmpeg/ffprobe
+
+# ── Dev / testing ─────────────────────────────────────────────────────────
+# pytest>=8.0.0
+# pytest-asyncio>=0.23.0
+# httpx>=0.27.0                # for FastAPI TestClient

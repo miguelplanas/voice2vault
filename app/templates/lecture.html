@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% set active_page = 'history' %}
+{% block title %}{{ job.subject_name }} — {{ job.class_type.value|capitalize if job.class_type else 'Class' }} {{ job.class_number }} — Voice2Vault{% endblock %}
+
+{% block content %}
+<div style="margin-bottom:0.5rem">
+  <a href="/history" style="font-size:0.825rem; color:var(--t-secondary)">← History</a>
+</div>
+
+<div class="flex-between" style="margin-bottom:0.35rem">
+  <h1>{{ job.subject_name }} — {{ job.class_type.value|capitalize if job.class_type else 'Class' }} {{ job.class_number }}</h1>
+  <span class="badge badge-{{ job.status.value }}">{{ job.status.value }}</span>
+</div>
+
+<div class="meta">
+  <span>Unit {{ job.topic_number or '—' }}{% if job.topic_name %}: {{ job.topic_name }}{% endif %}</span>
+  {% if job.audio_duration_seconds %}
+  <span>{{ '%02d'|format(job.audio_duration_seconds // 3600) }}:{{ '%02d'|format((job.audio_duration_seconds % 3600) // 60) }}:{{ '%02d'|format(job.audio_duration_seconds % 60) }}</span>
+  {% endif %}
+  <span>{{ job.asr_provider or '—' }}</span>
+  <span><code>{{ job.llm_model or '—' }}</code></span>
+</div>
+
+<div class="tab-bar">
+  <button class="tab-btn {% if active_tab == 'notes' %}active{% endif %}" data-tab="notes" onclick="showTab('notes')">Study Notes</button>
+  <button class="tab-btn {% if active_tab == 'verbatim' %}active{% endif %}" data-tab="verbatim" onclick="showTab('verbatim')">Verbatim</button>
+</div>
+
+<div id="tab-notes" class="tab-content {% if active_tab == 'notes' %}active{% endif %}">
+  {% if notes_content %}
+  <div class="markdown-body" id="notes-rendered"></div>
+  <script>document.getElementById('notes-rendered').innerHTML = renderMarkdown({{ notes_content | tojson }});</script>
+  {% else %}
+  <p class="muted">Notes file not found at expected vault path.</p>
+  {% endif %}
+</div>
+
+<div id="tab-verbatim" class="tab-content {% if active_tab == 'verbatim' %}active{% endif %}">
+  {% if verbatim_content %}
+  <div class="markdown-body" id="verbatim-rendered"></div>
+  <script>document.getElementById('verbatim-rendered').innerHTML = renderMarkdown({{ verbatim_content | tojson }});</script>
+  {% else %}
+  <p class="muted">Verbatim file not found at expected vault path.</p>
+  {% endif %}
+</div>
+
+<script>
+function showTab(name) {
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  document.querySelector('.tab-btn[data-tab="' + name + '"]').classList.add('active');
+}
+
+function renderMarkdown(md) {
+  return md
+    .replace(/^---[\s\S]*?---\n/, '')
+    .replace(/^> \[!(\w+)\] ?(.*)\n((?:> .*\n?)*)/gm, (_, type, title, body) => {
+      const text = body.replace(/^> ?/gm, '');
+      const icons = {IMPORTANT:'⚠️',TIP:'💡',WARNING:'🚨',NOTE:'📌',Definición:'📖',Definition:'📖'};
+      return `<blockquote><strong>${icons[type.toUpperCase()]||'📌'} ${title||type}</strong><br>${text}</blockquote>`;
+    })
+    .replace(/^### (.+)$/gm,'<h3>$1</h3>')
+    .replace(/^## (.+)$/gm,'<h2>$1</h2>')
+    .replace(/^# (.+)$/gm,'<h1>$1</h1>')
+    .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g,'<em>$1</em>')
+    .replace(/`([^`]+)`/g,'<code>$1</code>')
+    .replace(/^> (.+)$/gm,'<blockquote>$1</blockquote>')
+    .replace(/^- (.+)$/gm,'<li>$1</li>')
+    .replace(/(<li>.*<\/li>\n?)+/g, s=>`<ul>${s}</ul>`)
+    .replace(/\n{2,}/g,'</p><p>')
+    .replace(/^(?!<[hublp])/,'<p>')
+    .replace(/$(?!<\/[hublp])/,'</p>');
+}
+</script>
+{% endblock %}

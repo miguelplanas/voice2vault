@@ -2,3 +2,10 @@
 venv
 input
 __pycache__
+*.db
+*.db-shm
+*.db-wal
+.claude
+.agents
+CLAUDE.md
+skills-lock.json

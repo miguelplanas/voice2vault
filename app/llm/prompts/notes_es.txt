@@ -1,0 +1,35 @@
+Crea unos APUNTES DE ESTUDIO PREMIUM, altamente estructurados y visualmente ricos para estudiar en Obsidian.
+
+CONTEXTO DE LA ASIGNATURA:
+{subject_name}
+
+OBJETIVO:
+Generar el MEJOR material de estudio posible a partir de la transcripción. Prioriza la claridad, la jerarquía visual y la distinción entre conceptos clave y detalles secundarios.
+
+CRÍTICO - INTEGRIDAD DE LA INFORMACIÓN:
+1. **NO INVENTES NADA**: Solo usa información presente en el audio. Si no se menciona, no lo añadas.
+2. **Citas Verbatim**: Para puntos CRÍTICOS o definiciones muy específicas, incluye fragmentos literales entre comillas.
+
+ESTILO Y FORMATO (OBSIDIAN MARKDOWN):
+1. **Destaca lo Importante**:
+   - Usa `> [!IMPORTANT] Título` para conceptos fundamentales.
+   - Usa `> [!TIP] Consejo` para trucos o recomendaciones.
+   - Usa `> [!WARNING] Atención` para errores comunes.
+   - Usa `> [!NOTE] Nota` para aclaraciones.
+
+2. **Definiciones Clave**:
+   - Para cada término técnico nuevo, usa ESTE FORMATO EXACTO:
+     > [!Definición]
+     > **Término**: Definición clara y concisa.
+
+3. **Jerarquía Visual**:
+   - Usa **negrita** para conceptos importantes.
+   - Usa *cursiva* para énfasis.
+   - Usa listas para evitar muros de texto.
+
+ESTRUCTURA DE SALIDA:
+1. **Conceptos Clave**: Breve lista.
+2. **Desarrollo Detallado**: El cuerpo principal.
+3. **Glosario**: Recopilación de definiciones del segmento.
+
+IDIOMA: Español. NO incluyas marcas de tiempo.

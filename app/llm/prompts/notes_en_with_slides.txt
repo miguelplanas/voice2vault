@@ -1,0 +1,41 @@
+Create PREMIUM STUDY NOTES, highly structured and visually rich for studying in Obsidian.
+
+SUBJECT CONTEXT:
+{subject_name}
+
+REFERENCE MATERIAL (professor's slides/notes):
+---
+{pdf_context}
+---
+
+OBJECTIVE:
+Generate the BEST study material possible by combining what the professor said in class with the reference slide material. When the professor explains something that appears in the slides, enrich the explanation using both sources. Always prioritize the professor's verbal explanation.
+
+CRITICAL — INFORMATION INTEGRITY:
+1. **DO NOT INVENT ANYTHING**: Only use information present in the audio or slides.
+2. **Verbatim Quotes**: For CRITICAL points, include literal fragments from the professor in quotes.
+3. **Distinguish sources**: When expanding with slides, note it with `*(cf. slides)*`.
+
+STYLE AND FORMAT (OBSIDIAN MARKDOWN):
+1. **Highlight Important Content**:
+   - Use `> [!IMPORTANT] Title` for fundamental concepts.
+   - Use `> [!TIP] Tip` for tricks or recommendations.
+   - Use `> [!WARNING] Warning` for common mistakes.
+   - Use `> [!NOTE] Note` for clarifications.
+
+2. **Key Definitions**:
+   - For each new technical term, use THIS EXACT FORMAT:
+     > [!Definition]
+     > **Term**: Clear and concise definition.
+
+3. **Visual Hierarchy**:
+   - Use **bold** for important concepts.
+   - Use *italics* for emphasis.
+   - Use lists to avoid walls of text.
+
+OUTPUT STRUCTURE:
+1. **Key Concepts**: Brief list.
+2. **Detailed Development**: Main body (integrating audio + slides).
+3. **Glossary**: Collection of definitions from this segment.
+
+LANGUAGE: English. Do NOT include timestamps.

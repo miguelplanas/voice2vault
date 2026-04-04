@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% set active_page = 'history' %}
+{% block title %}Job Status — Voice2Vault{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>Transcription Status</h1>
+</div>
+
+<div id="status-container"
+     hx-get="/api/status/{{ job.id }}"
+     hx-trigger="every 2s"
+     hx-swap="none"
+     hx-on::after-request="updateStatus(event)">
+
+  <div class="card-section">
+    <div class="flex-between" style="margin-bottom:1rem">
+      <div>
+        <p style="color:var(--t-primary); font-weight:500; margin-bottom:0.2rem">
+          {{ job.subject_name }} — Unit {{ job.topic_number }}{% if job.topic_name %} · {{ job.topic_name }}{% endif %}
+        </p>
+        <p class="muted" style="font-size:0.825rem">
+          {{ job.class_type.value|capitalize if job.class_type else '' }} {{ job.class_number }}
+          &nbsp;·&nbsp; <code>{{ job.audio_filename }}</code>
+        </p>
+      </div>
+      <span class="badge badge-{{ job.status.value }}" id="status-badge">{{ job.status.value }}</span>
+    </div>
+
+    <div class="pipeline" id="pipeline">
+      {% for step in ["queued", "ingesting", "transcribing", "generating", "saving", "completed"] %}
+      <span class="step" id="step-{{ step }}">{{ step }}</span>
+      {% endfor %}
+    </div>
+
+    <p id="status-text" style="font-size:0.875rem; color:var(--t-secondary)">
+      <span class="spinner">⟳</span>
+      &nbsp;<span id="status-label">{{ job.status.value }}</span>
+    </p>
+  </div>
+
+  <div id="error-box" {% if not job.error_message %}style="display:none"{% endif %}>
+    <div class="flash flash-error"><strong>Error:</strong> {{ job.error_message }}</div>
+  </div>
+
+  <div id="success-box" {% if job.status.value != 'completed' %}style="display:none"{% endif %}>
+    <div class="flash flash-success">Transcription complete. Notes saved to your Obsidian vault.</div>
+    <div class="flex gap-sm mt-md">
+      <a href="/lecture/{{ job.id }}" class="btn btn-primary">View Notes</a>
+      <a href="/" class="btn btn-secondary">New Capture</a>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const TERMINAL = ['completed', 'failed'];
+  const STEPS = ['queued','ingesting','transcribing','generating','saving','completed'];
+
+  function applyStatus(status, errorMsg) {
+    document.getElementById('status-label').textContent = status;
+    const badge = document.getElementById('status-badge');
+    if (badge) { badge.className = 'badge badge-' + status; badge.textContent = status; }
+
+    STEPS.forEach((s, i) => {
+      const el = document.getElementById('step-' + s);
+      if (!el) return;
+      const idx = STEPS.indexOf(status);
+      if (status === 'failed')   el.className = 'step' + (i <= idx ? ' failed' : '');
+      else if (i < idx)          el.className = 'step done';
+      else if (i === idx)        el.className = 'step active';
+      else                       el.className = 'step';
+    });
+
+    if (status === 'completed') {
+      document.getElementById('success-box').style.display = '';
+      document.getElementById('status-text').style.display = 'none';
+    }
+    if (status === 'failed') {
+      document.getElementById('error-box').style.display = '';
+      document.getElementById('status-text').style.display = 'none';
+      if (errorMsg) document.getElementById('error-box').innerHTML =
+        `<div class="flash flash-error"><strong>Error:</strong> ${errorMsg}</div>`;
+    }
+    if (TERMINAL.includes(status)) {
+      const c = document.getElementById('status-container');
+      c.removeAttribute('hx-trigger');
+      htmx.process(c);
+    }
+  }
+
+  function updateStatus(event) {
+    const data = JSON.parse(event.detail.xhr.responseText);
+    applyStatus(data.status, data.error_message);
+  }
+
+  applyStatus('{{ job.status.value }}', {{ ('`' + job.error_message + '`') if job.error_message else 'null' }});
+</script>
+{% endblock %}

@@ -1,0 +1,41 @@
+Crea unos APUNTES DE ESTUDIO PREMIUM, altamente estructurados y visualmente ricos para estudiar en Obsidian.
+
+CONTEXTO DE LA ASIGNATURA:
+{subject_name}
+
+MATERIAL DE REFERENCIA (diapositivas/apuntes del profesor):
+---
+{pdf_context}
+---
+
+OBJETIVO:
+Generar el MEJOR material de estudio posible combinando lo que dijo el profesor en clase con el material de referencia de las diapositivas. Cuando el profesor explique algo que aparece en las diapositivas, enriquece la explicación con ambas fuentes. Prioriza siempre la explicación verbal del profesor.
+
+CRÍTICO - INTEGRIDAD DE LA INFORMACIÓN:
+1. **NO INVENTES NADA**: Solo usa información presente en el audio o en las diapositivas.
+2. **Citas Verbatim**: Para puntos CRÍTICOS, incluye fragmentos literales del profesor entre comillas.
+3. **Distingue las fuentes**: Cuando amplíes con las diapositivas, indícalo con `*(cf. diapositivas)*`.
+
+ESTILO Y FORMATO (OBSIDIAN MARKDOWN):
+1. **Destaca lo Importante**:
+   - Usa `> [!IMPORTANT] Título` para conceptos fundamentales.
+   - Usa `> [!TIP] Consejo` para trucos o recomendaciones.
+   - Usa `> [!WARNING] Atención` para errores comunes.
+   - Usa `> [!NOTE] Nota` para aclaraciones.
+
+2. **Definiciones Clave**:
+   - Para cada término técnico nuevo, usa ESTE FORMATO EXACTO:
+     > [!Definición]
+     > **Término**: Definición clara y concisa.
+
+3. **Jerarquía Visual**:
+   - Usa **negrita** para conceptos importantes.
+   - Usa *cursiva* para énfasis.
+   - Usa listas para evitar muros de texto.
+
+ESTRUCTURA DE SALIDA:
+1. **Conceptos Clave**: Breve lista.
+2. **Desarrollo Detallado**: El cuerpo principal (integrando audio + diapositivas).
+3. **Glosario**: Recopilación de definiciones del segmento.
+
+IDIOMA: Español. NO incluyas marcas de tiempo.

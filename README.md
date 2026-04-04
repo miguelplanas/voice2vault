@@ -1,312 +1,185 @@
-# 🎓 Lecture Transcription System
+# Voice2Vault
 
-Transcribe academic lecture audio files into dual-format Obsidian Markdown - exact verbatim and study-ready notes.
+A personal BYOK (Bring Your Own Key) web app that transcribes university lectures into structured Obsidian study notes.
 
-## 📁 Project Structure
+Upload an audio file, select the subject and unit, and Voice2Vault transcribes it locally with Whisper (or via Gemini ASR), then sends the transcript to an LLM of your choice to generate clean, hierarchical study notes saved directly to your vault.
 
-```
-transcriptor/
-├── transcribe.py           # Main transcription script
-├── config.py               # Hardcoded paths and settings
-├── filename_parser.py      # Parse COURSE-TX-CXX format
-├── audio_processor.py      # Audio chunking for large files
-├── index_manager.py        # Auto-update course indexes
-├── requirements.txt        # Python dependencies
-├── .env                    # Environment variables (create this)
-└── README.md              # This file
-```
+---
 
-## 🎯 Features
+## Features
 
-- **Dual Output**: Generates both verbatim transcription AND structured study notes (Apuntes)
-- **Filename-Based Organization**: Automatically parses `COURSE-TX-CXX.mp3` format
-- **Course Management**: Auto-updates course index files
-- **Large File Support**: Automatically chunks 1h+ lectures
-- **No Timestamps**: Clean output optimized for studying
-- **Obsidian Integration**: YAML frontmatter, tags, and wikilinks
+- **Dual output** — verbatim transcription + structured study notes (Obsidian Markdown)
+- **Local ASR** — faster-whisper runs fully offline; no audio leaves your machine
+- **BYOK LLM** — aisuite supports OpenAI, Anthropic, Vertex AI (Gemini), Ollama, and others
+- **Obsidian-native** — YAML frontmatter, wikilinks, callout blocks, auto-updated index files
+- **Subject/Unit taxonomy** — organize notes by subject and unit; vault folders are derived from slugs
+- **PDF slides context** — optionally attach course slides; the LLM links lecture content to your slides
+- **Job history** — browse past transcriptions with status tracking and per-job note viewer
+- **Web UI** — FastAPI + HTMX + Jinja2; no JavaScript framework, no build step
 
-## 📋 Filename Format
+---
 
-Audio files must follow this format:
-```
-COURSE-TX-CXX.mp3
-```
+## Stack
 
-**Examples:**
-- `AIDA-T1-C01.mp3` (AIDA course, Tema 1, Clase 01)
-- `PIVA-T3-C15.mp3` (PIVA course, Tema 3, Clase 15)
-- `XDOM-T2-C07.mp3` (XDOM course, Tema 2, Clase 07)
+| Layer | Technology |
+|---|---|
+| Web framework | FastAPI + Jinja2 + HTMX |
+| ASR (local) | faster-whisper |
+| ASR (cloud) | Google Gemini Audio |
+| LLM | aisuite (`provider:model` format) |
+| Database | SQLite via aiosqlite (no ORM) |
+| PDF extraction | PyMuPDF |
+| Audio chunking | ffmpeg (system dependency) |
 
-**Valid courses:** AIDA, PIVA, XDOM
+> **Why aisuite and not LiteLLM?** LiteLLM suffered a supply-chain attack in March 2026 (v1.82.7–v1.82.8). aisuite is a lightweight, auditable alternative with the same `provider:model` API.
 
-## 🚀 Setup
+---
 
-### 1. Install Dependencies
+## Setup
+
+### Prerequisites
+
+- Python 3.10+
+- ffmpeg installed system-wide
 
 ```bash
-# Install Python dependencies
-pip install -r requirements.txt
-
-# Install ffmpeg (required for audio processing)
-# Ubuntu/Debian:
+# Ubuntu/Debian
 sudo apt-get install ffmpeg
 
-# macOS:
+# macOS
 brew install ffmpeg
-
-# Windows:
-choco install ffmpeg
 ```
 
-### 2. Configure Environment
-
-Create a `.env` file in the transcriptor directory:
+### Install
 
 ```bash
-GOOG_API_KEY=your_gemini_api_key_here
-```
-
-Get your API key from: https://makersuite.google.com/app/apikey
-
-### 3. WSL/Windows Setup
-
-Since you're running from WSL but accessing Obsidian on Windows:
-
-The files are automatically saved to the Windows filesystem at:
-```
-C:\GCED\GCED_vault\GCED\
-```
-
-This is configured in `config.py` as:
-```python
-VAULT_BASE_PATH = Path("/mnt/c/GCED/GCED_vault/GCED")
-```
-
-Make sure your Obsidian vault is opened at `C:\GCED\GCED_vault` on Windows.
-
-### Simplified Usage (Recommended)
-
-You can use the `transcribe.sh` wrapper execution without manually activating the virtual environment:
-
-```bash
-./transcribe.sh input/AIDA/AIDA-T1-C01.mp3
-```
-
-#### Create a Shortcut (Alias)
-
-To run the command from anywhere just by typing `transcribe`, add this alias to your shell config (`.bashrc` or `.zshrc`):
-
-```bash
-alias transcribe='/home/mplanas/gced/transcriptor/transcribe.sh'
-```
-
-Then you can simply run:
-```bash
-transcribe input/AIDA/AIDA-T1-C01.mp3
-```
-
-### Manual Usage
-
-```bash
-# Activate venv first
+git clone https://github.com/youruser/voice2vault
+cd voice2vault
+python -m venv venv
 source venv/bin/activate
-
-
-### Output Location
-
-Files are created in your **Windows filesystem** (accessible from WSL):
-```
-/mnt/c/GCED/GCED_vault/GCED/{COURSE}/transcriptions/{course-tx-cxx}/
+pip install -r requirements.txt
 ```
 
-Which appears in Windows as:
-```
-C:\GCED\GCED_vault\GCED\{COURSE}\transcriptions\{course-tx-cxx}\
-```
-
-**Example for AIDA-T1-C01.mp3:**
-```
-C:\GCED\GCED_vault\GCED\AIDA\transcriptions\aida-t1-c01\
-├── verbatim.md      # Exact word-for-word transcription
-├── apuntes.md       # Structured study notes
-└── (course index updated automatically)
-```
-
-## 📄 Output Format
-
-### 1. verbatim.md
-
-Exact word-for-word transcription including all filler words, false starts, and verbal tics.
-
-```markdown
----
-course: AIDA
-tema: 1
-clase: 1
-lecture_id: AIDA-T1-C01
-duration: 01:15:30
-date: 2024-01-15T10:30:00
-type: verbatim
-tags: [aida, clase, verbatim]
----
-
-# AIDA-T1-C01 - Transcripción Literal
-
-So, um, today we're going to talk about... [exact transcription continues]
-```
-
-### 2. apuntes.md
-
-Clean, structured study notes with:
-- Executive summary
-- Organized topics with headers
-- Key concepts and definitions
-- Action items/homework
-
-```markdown
----
-course: AIDA
-tema: 1
-clase: 1
-lecture_id: AIDA-T1-C01
-duration: 01:15:30
-date: 2024-01-15T10:30:00
-type: apuntes
-tags: [aida, clase, apuntes]
----
-
-# AIDA-T1-C01 - Apuntes de Clase
-
-> 📄 [[verbatim|Ver Transcripción Literal]]
-
-## Executive Summary
-
-- Key point 1 from the lecture
-- Key point 2 from the lecture
-- Key point 3 from the lecture
-
-## Main Topics
-
-### Topic 1 Title
-
-Clean, structured content with **important terms** highlighted...
-
-## Key Concepts and Definitions
-
-- **Term 1**: Definition...
-- **Term 2**: Definition...
-
-## Action Items
-
-- [ ] Homework assignment 1
-- [ ] Reading for next class
-
----
-
-## Related
-
-- [[../index|Volver al Índice de AIDA]]
-```
-
-### 3. Course Index
-
-Automatically updated at `C:\GCED\GCED_vault\GCED\{COURSE}\transcriptions\index.md`:
-
-```markdown
-# AIDA - Transcripciones de Clases
-
-*Última actualización: 2024-01-15 14:30*
-
-**Total de clases: 15**
-
-## Tema 1
-- **C01**: [[aida-t1-c01/apuntes|Apuntes]] | [[aida-t1-c01/verbatim|Transcripción]]
-- **C02**: [[aida-t1-c02/apuntes|Apuntes]] | [[aida-t1-c02/verbatim|Transcripción]]
-
-## Tema 2
-- **C05**: [[aida-t2-c05/apuntes|Apuntes]] | [[aida-t2-c05/verbatim|Transcripción]]
-
-## Etiquetas
-
-#aida #clases #transcripciones
-
-## Enlaces
-
-- [[../AIDA|Volver al Curso AIDA]]
-- [[../../index|Inicio del Vault GCED]]
-```
-
-## ⚙️ Configuration
-
-### Environment Variables
-
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `GOOG_API_KEY` | Yes | Google Gemini API key |
-
-### Settings in config.py
-
-| Setting | Default | Description |
-|---------|---------|-------------|
-| `VAULT_BASE_PATH` | `C:/GCED/GCED_vault/GCED` | Base path for all outputs |
-| `CHUNK_DURATION` | 1800 (30min) | Max segment size for large files |
-| `CHUNK_OVERLAP` | 10 seconds | Overlap between chunks |
-| `GEMINI_MODEL` | `gemini-2.0-flash` | AI model for transcription |
-
-## 🔧 Troubleshooting
-
-### "Invalid filename format"
-Ensure your file follows the pattern: `COURSE-TX-CXX.mp3`
-- Valid: `AIDA-T1-C01.mp3`
-- Invalid: `AIDA-T1-L01.mp3` (use C for Clase)
-
-### "ffmpeg not found"
-Install ffmpeg using your package manager (see Setup section).
-
-### API Rate Limits
-If you hit rate limits:
-- Reduce chunk duration in config.py: `CHUNK_DURATION = 900` (15min)
-- Wait a few minutes between lectures
-- Consider upgrading your Gemini API tier
-
-### Long Processing Times
-For 1-hour lecture:
-- Verbatim transcription: ~5-10 minutes
-- Notes generation: ~5-10 minutes
-- Total: ~10-20 minutes per lecture
-
-### Out of Memory
-If processing fails:
-- Reduce chunk size: `CHUNK_DURATION = 600` (10min)
-- Close other applications
-- Use smaller audio files
-
-## 💡 Best Practices
-
-1. **Naming**: Always use the exact format `COURSE-TX-CXX.mp3`
-2. **One at a time**: Process one lecture per command
-3. **Keep originals**: Audio files are not referenced in output, but keep them for backup
-4. **Course index**: Check the index.md file to see all your transcriptions
-5. **Study workflow**: Use apuntes.md for studying, verbatim.md for exact quotes
-
-## 🎯 Workflow Example
+### Configure
 
 ```bash
-# 1. Record lecture and save as AIDA-T1-C05.mp3
-
-# 2. Transcribe
-python3 transcribe.py AIDA-T1-C05.mp3
-
-# 3. Output created at:
-#    C:\GCED\GCED_vault\GCED\AIDA\transcriptions\aida-t1-c05\
-
-# 4. Open Obsidian and navigate to the course index
-#    All lectures listed with links to notes and verbatim
-
-# 5. Study using apuntes.md, reference verbatim.md for exact quotes
+cp .env.example .env
 ```
 
-## 📜 License
+Edit `.env` — at minimum set your vault path:
 
-MIT License - Feel free to use and modify!
-# voice2vault
+```env
+V2V_OBSIDIAN_VAULT_PATH=/absolute/path/to/your/ObsidianVault
+```
+
+### Run
+
+```bash
+venv/bin/uvicorn app.main:app --reload
+```
+
+Open `http://127.0.0.1:8000`.
+
+---
+
+## Environment Variables
+
+All variables use the `V2V_` prefix.
+
+| Variable | Default | Description |
+|---|---|---|
+| `V2V_OBSIDIAN_VAULT_PATH` | — | **Required.** Absolute path to your vault |
+| `V2V_ASR_PROVIDER` | `whisper` | `whisper` or `gemini` |
+| `V2V_WHISPER_MODEL_SIZE` | `base` | `tiny` / `base` / `small` / `medium` / `large-v3` |
+| `V2V_LLM_MODEL` | `openai:gpt-4o-mini` | aisuite model string: `provider:model` |
+| `V2V_LANGUAGE` | `es` | Note output language: `es` or `en` |
+| `V2V_OPENAI_API_KEY` | — | OpenAI API key |
+| `V2V_ANTHROPIC_API_KEY` | — | Anthropic API key |
+| `V2V_GOOGLE_API_KEY` | — | Google API key (Gemini ASR only) |
+| `V2V_GOOGLE_PROJECT_ID` | — | GCP project ID (Vertex AI LLM) |
+| `V2V_GOOGLE_REGION` | `us-central1` | GCP region (Vertex AI LLM) |
+| `V2V_GOOGLE_APPLICATION_CREDENTIALS` | — | Path to service account JSON (Vertex AI LLM) |
+| `V2V_MAX_UPLOAD_SIZE_MB` | `500` | Max audio upload size |
+| `V2V_DB_PATH` | `voice2vault.db` | SQLite database path |
+
+### LLM model examples
+
+```
+openai:gpt-4o-mini
+openai:gpt-4o
+anthropic:claude-haiku-4-5-20251001
+anthropic:claude-sonnet-4-20250514
+google:gemini-2.5-flash          # requires Vertex AI credentials
+ollama:llama3
+```
+
+### Using Google Gemini via Vertex AI
+
+The `google:` provider in aisuite uses **Vertex AI**, not the Gemini API key. You need:
+
+1. A GCP project with the Vertex AI API enabled
+2. A service account with the **Vertex AI User** role
+3. A downloaded JSON key for that service account
+
+Set in Settings (or `.env`):
+```env
+V2V_GOOGLE_PROJECT_ID=my-gcp-project
+V2V_GOOGLE_REGION=us-central1
+V2V_GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account.json
+```
+
+---
+
+## Vault Structure
+
+Notes are saved to:
+```
+{vault}/{subject-slug}/{unit-number}/{class-type}-{class-number}/
+    notes.md       # structured study notes
+    verbatim.md    # word-for-word transcription
+```
+
+The subject index at `{vault}/{subject-slug}/index.md` is updated automatically after each successful transcription.
+
+---
+
+## Project Structure
+
+```
+app/
+├── main.py                  # App factory, lifespan, router mounting
+├── config.py                # Pydantic Settings (V2V_ env prefix)
+├── models.py                # Pydantic schemas, enums (ClassType, JobStatus)
+├── asr/
+│   ├── base.py              # ASRProvider protocol
+│   ├── whisper_provider.py  # faster-whisper (local)
+│   └── gemini_provider.py   # Google Gemini Audio (cloud)
+├── llm/
+│   ├── provider.py          # aisuite wrapper
+│   └── prompts/             # System prompt templates (.txt)
+├── ingest/
+│   ├── audio_processor.py   # ffmpeg chunking for large files
+│   ├── file_handler.py      # Upload validation and temp storage
+│   └── pdf_handler.py       # PyMuPDF slide text extraction
+├── output/
+│   ├── markdown_formatter.py # YAML frontmatter + Obsidian formatting
+│   ├── router.py            # Decides output paths from taxonomy
+│   └── index_manager.py     # Updates subject index files
+├── db/
+│   ├── database.py          # aiosqlite connection + schema init
+│   └── repository.py        # CRUD for subjects, units, jobs
+├── routes/
+│   ├── transcribe.py        # Upload, status, taxonomy API
+│   ├── history.py           # History page + lecture viewer
+│   └── config_routes.py     # Settings page, subjects/units HTMX partials
+├── tasks/
+│   └── transcription_job.py # Background job: ASR → LLM → save
+├── templates/               # Jinja2 HTML templates
+└── static/css/app.css       # "Warm Archive" design system
+```
+
+---
+
+## License
+
+MIT

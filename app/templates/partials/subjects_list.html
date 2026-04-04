@@ -1,0 +1,48 @@
+{% if subjects %}
+<div class="subjects-list">
+  {% for s in subjects %}
+  <div class="subject-item">
+    <div class="subject-header" onclick="toggleUnits({{ s.id }})">
+      <span>
+        <span class="subject-name">{{ s.name }}</span>
+        <span class="subject-slug">{{ s.slug }}</span>
+      </span>
+      <span class="subject-actions">
+        <span id="toggle-icon-{{ s.id }}" style="font-family:var(--font-mono); font-size:0.75rem; color:var(--t-muted)">▸</span>
+        <button type="button" class="btn-danger"
+                onclick="event.stopPropagation()"
+                hx-delete="/settings/subjects/{{ s.id }}"
+                hx-target="#subjects-list"
+                hx-swap="innerHTML"
+                hx-confirm="Delete '{{ s.name }}'?">
+          Remove
+        </button>
+      </span>
+    </div>
+    <div id="units-wrap-{{ s.id }}" style="display:none">
+      <div class="units-container" id="units-container-{{ s.id }}">
+        <p style="font-size:0.8rem; color:var(--t-muted)">Loading…</p>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<p style="font-size:0.875rem; color:var(--t-muted); font-style:italic; margin:0.5rem 0">No subjects yet.</p>
+{% endif %}
+
+<script>
+function toggleUnits(id) {
+  const wrap = document.getElementById('units-wrap-' + id);
+  const icon = document.getElementById('toggle-icon-' + id);
+  const open = wrap.style.display === 'none';
+  wrap.style.display = open ? 'block' : 'none';
+  icon.textContent = open ? '▾' : '▸';
+  if (open) {
+    htmx.ajax('GET', '/settings/subjects/' + id + '/units', {
+      target: '#units-container-' + id,
+      swap: 'innerHTML'
+    });
+  }
+}
+</script>

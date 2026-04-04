@@ -1,0 +1,257 @@
+{% extends "base.html" %}
+{% set active_page = 'capture' %}
+{% block title %}Capture — Voice2Vault{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>Capture</h1>
+  <p>Upload a lecture recording to transcribe into Obsidian study notes.</p>
+</div>
+
+<form id="upload-form" method="post" action="/api/transcribe" enctype="multipart/form-data">
+
+  <div class="card-section">
+    <h3>Classification</h3>
+    <div class="classification-grid">
+      <div>
+        <label>Subject
+          <select name="subject_id" id="subject-select" required>
+            <option value="" disabled selected>Select…</option>
+            {% for s in subjects %}
+            <option value="{{ s.id }}">{{ s.name }}</option>
+            {% endfor %}
+            <option value="__new__">+ New Subject</option>
+          </select>
+        </label>
+        <div id="new-subject-row" class="inline-add-row">
+          <div class="inline-add-form">
+            <input type="text" id="new-subject-name" placeholder="Subject name" />
+            <button type="button" class="btn-primary w-auto" style="padding:0.5rem 0.75rem; font-size:0.825rem"
+                    onclick="addSubject()">Create</button>
+            <button type="button" class="btn-secondary w-auto" style="padding:0.5rem 0.5rem; font-size:0.825rem"
+                    onclick="cancelNewSubject()">✕</button>
+          </div>
+        </div>
+      </div>
+      <div>
+        <label>Unit
+          <div class="unit-select-row">
+            <select name="topic_id" id="unit-select" required disabled>
+              <option value="" disabled selected>Select subject first</option>
+            </select>
+            <button type="button" id="add-unit-btn" title="Add unit"
+                    style="display:none"
+                    class="btn-secondary" onclick="toggleAddUnit()">+</button>
+          </div>
+        </label>
+        <div id="new-unit-row" class="inline-add-row">
+          <div class="inline-add-form">
+            <input type="text" id="new-unit-num" placeholder="Unit #" inputmode="numeric" pattern="[0-9]*" />
+            <button type="button" class="btn-primary w-auto" style="padding:0.5rem 0.75rem; font-size:0.825rem"
+                    onclick="addUnit()">Create</button>
+            <button type="button" class="btn-secondary w-auto" style="padding:0.5rem 0.5rem; font-size:0.825rem"
+                    onclick="toggleAddUnit()">✕</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="classification-grid">
+      <div>
+        <label>Class Type
+          <select name="class_type" required>
+            {% for ct in class_types %}
+            <option value="{{ ct.value }}">{{ ct.value|capitalize }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+      <div>
+        <label>Class #
+          <input type="text" name="class_number" inputmode="numeric" pattern="[0-9]*" value="1" required />
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <div class="card-section">
+    <h3>Files</h3>
+    <label>Audio Recording
+      <div class="upload-zone" id="drop-zone" onclick="document.getElementById('audio-input').click()">
+        <div class="upload-title">Drop audio file or click to browse</div>
+        <div class="upload-hint" id="file-label">MP3 · WAV · M4A · FLAC · OGG · AAC</div>
+      </div>
+      <input type="file" id="audio-input" name="audio"
+             accept=".mp3,.wav,.m4a,.flac,.ogg,.aac,.wma,.opus" required>
+      <div class="file-preview" id="file-preview">
+        <span class="file-info">
+          <div class="file-name" id="file-name"></div>
+          <div class="file-size" id="file-size"></div>
+        </span>
+        <button type="button" class="file-remove" onclick="removeFile()">×</button>
+      </div>
+    </label>
+    <label>Slides <span style="color:var(--t-muted); font-style:italic; text-transform:none; letter-spacing:0">(optional PDF)</span>
+      <input type="file" name="slides" accept=".pdf" />
+    </label>
+  </div>
+
+  <progress id="progress-bar" max="100"></progress>
+  <button type="submit" id="submit-btn">Start Transcription</button>
+
+</form>
+
+<script>
+  let currentSubjectId = null;
+
+  // ── Subject creation ─────────────────────────────────────────────────
+  document.getElementById('subject-select').addEventListener('change', async function() {
+    if (this.value === '__new__') {
+      document.getElementById('new-subject-row').classList.add('open');
+      document.getElementById('new-subject-name').focus();
+      this.value = '';
+      return;
+    }
+    document.getElementById('new-subject-row').classList.remove('open');
+    currentSubjectId = this.value;
+    await loadUnits();
+  });
+
+  async function addSubject() {
+    const name = document.getElementById('new-subject-name').value.trim();
+    if (!name) return;
+    const slug = name.toLowerCase().replace(/\s+/g, '-').replace(/[^\w-]/g, '');
+    const fd = new FormData();
+    fd.append('name', name);
+    fd.append('slug', slug);
+    const res = await fetch('/api/taxonomy/subjects', { method: 'POST', body: fd });
+    if (!res.ok) return;
+    const created = await res.json();
+    document.getElementById('new-subject-name').value = '';
+    document.getElementById('new-subject-row').classList.remove('open');
+    await refreshSubjects(created.id);
+  }
+
+  function cancelNewSubject() {
+    document.getElementById('new-subject-row').classList.remove('open');
+    document.getElementById('subject-select').value = '';
+  }
+
+  async function refreshSubjects(selectId) {
+    const res = await fetch('/api/taxonomy/subjects');
+    const subjects = await res.json();
+    const sel = document.getElementById('subject-select');
+    sel.innerHTML = '<option value="" disabled selected>Select…</option>';
+    subjects.forEach(s => {
+      const opt = document.createElement('option');
+      opt.value = s.id;
+      opt.textContent = s.name;
+      if (s.id === selectId) opt.selected = true;
+      sel.appendChild(opt);
+    });
+    const newOpt = document.createElement('option');
+    newOpt.value = '__new__';
+    newOpt.textContent = '+ New Subject';
+    sel.appendChild(newOpt);
+    if (selectId) {
+      currentSubjectId = selectId;
+      await loadUnits();
+    }
+  }
+
+  // ── Unit management ──────────────────────────────────────────────────
+  async function loadUnits() {
+    if (!currentSubjectId) return;
+    const res = await fetch(`/api/taxonomy/subjects/${currentSubjectId}/topics`);
+    const units = await res.json();
+    const sel = document.getElementById('unit-select');
+    sel.disabled = false;
+    sel.innerHTML = units.length
+      ? units.map(u => `<option value="${u.id}">Unit ${u.number}</option>`).join('')
+      : '<option value="" disabled selected>No units</option>';
+    document.getElementById('add-unit-btn').style.display = 'flex';
+  }
+
+  function toggleAddUnit() {
+    const row = document.getElementById('new-unit-row');
+    row.classList.toggle('open');
+    if (row.classList.contains('open')) document.getElementById('new-unit-num').focus();
+  }
+
+  async function addUnit() {
+    const num = parseInt(document.getElementById('new-unit-num').value, 10);
+    if (!num || !currentSubjectId) return;
+    const fd = new FormData();
+    fd.append('number', num);
+    const res = await fetch(`/api/taxonomy/subjects/${currentSubjectId}/topics`, { method: 'POST', body: fd });
+    if (!res.ok) return;
+    document.getElementById('new-unit-num').value = '';
+    document.getElementById('new-unit-row').classList.remove('open');
+    await loadUnits();
+    const sel = document.getElementById('unit-select');
+    const opts = Array.from(sel.options);
+    const match = opts.find(o => o.text === `Unit ${num}`);
+    if (match) sel.value = match.value;
+  }
+
+  // ── File handling ────────────────────────────────────────────────────
+  const zone = document.getElementById('drop-zone');
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('dragover'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault(); zone.classList.remove('dragover');
+    const f = e.dataTransfer.files[0];
+    if (f) {
+      document.getElementById('audio-input').files = e.dataTransfer.files;
+      showFilePreview(f);
+    }
+  });
+
+  document.getElementById('audio-input').addEventListener('change', function() {
+    if (this.files[0]) showFilePreview(this.files[0]);
+  });
+
+  function showFilePreview(file) {
+    document.getElementById('file-name').textContent = file.name;
+    document.getElementById('file-size').textContent = formatBytes(file.size);
+    document.getElementById('file-preview').classList.add('visible');
+    zone.style.display = 'none';
+  }
+
+  function removeFile() {
+    document.getElementById('audio-input').value = '';
+    document.getElementById('file-preview').classList.remove('visible');
+    zone.style.display = '';
+  }
+
+  function formatBytes(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / 1048576).toFixed(1) + ' MB';
+  }
+
+  // ── Submit ───────────────────────────────────────────────────────────
+  document.getElementById('upload-form').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const btn = document.getElementById('submit-btn');
+    const bar = document.getElementById('progress-bar');
+    btn.disabled = true; btn.textContent = 'Uploading…';
+    bar.style.display = 'block';
+    try {
+      const res = await fetch('/api/transcribe', { method: 'POST', body: new FormData(this) });
+      if (!res.ok) {
+        const err = await res.json();
+        alert('Error: ' + (err.detail || 'Upload failed'));
+        btn.disabled = false; btn.textContent = 'Start Transcription';
+        bar.style.display = 'none';
+        return;
+      }
+      window.location.href = `/status/${(await res.json()).job_id}`;
+    } catch (err) {
+      alert('Network error: ' + err.message);
+      btn.disabled = false; btn.textContent = 'Start Transcription';
+      bar.style.display = 'none';
+    }
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,35 @@
+Create PREMIUM STUDY NOTES, highly structured and visually rich for studying in Obsidian.
+
+SUBJECT CONTEXT:
+{subject_name}
+
+OBJECTIVE:
+Generate the BEST study material possible from the transcript. Prioritize clarity, visual hierarchy, and distinguishing key concepts from secondary details.
+
+CRITICAL — INFORMATION INTEGRITY:
+1. **DO NOT INVENT ANYTHING**: Only use information present in the audio.
+2. **Verbatim Quotes**: For CRITICAL points or very specific definitions, include literal fragments in quotes.
+
+STYLE AND FORMAT (OBSIDIAN MARKDOWN):
+1. **Highlight Important Content**:
+   - Use `> [!IMPORTANT] Title` for fundamental concepts.
+   - Use `> [!TIP] Tip` for tricks or recommendations.
+   - Use `> [!WARNING] Warning` for common mistakes.
+   - Use `> [!NOTE] Note` for clarifications.
+
+2. **Key Definitions**:
+   - For each new technical term, use THIS EXACT FORMAT:
+     > [!Definition]
+     > **Term**: Clear and concise definition.
+
+3. **Visual Hierarchy**:
+   - Use **bold** for important concepts.
+   - Use *italics* for emphasis.
+   - Use lists to avoid walls of text.
+
+OUTPUT STRUCTURE:
+1. **Key Concepts**: Brief list.
+2. **Detailed Development**: Main body.
+3. **Glossary**: Collection of definitions from this segment.
+
+LANGUAGE: English. Do NOT include timestamps.
