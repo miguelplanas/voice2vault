@@ -23,7 +23,19 @@
           {% endif %}
         </p>
       </div>
-      <span class="badge badge-{{ job.status.value }}" id="status-badge">{{ job.status.value }}</span>
+      <div style="display:flex; align-items:center; gap:0.5rem">
+        <span class="badge badge-{{ job.status.value }}" id="status-badge">{{ job.status.value }}</span>
+        <div id="job-controls" class="job-controls">
+          {# Shown/hidden by JS based on live status #}
+          <button type="button" class="ctrl-btn ctrl-btn--pause" id="btn-pause"
+            onclick="sendSignal('pause')" title="Pause after current chunk">⏸ Pause</button>
+          <button type="button" class="ctrl-btn ctrl-btn--cancel" id="btn-cancel"
+            onclick="sendSignal('cancel')" title="Cancel job">✕ Cancel</button>
+          <button type="button" class="ctrl-btn ctrl-btn--resume" id="btn-resume"
+            style="display:none"
+            onclick="resumeJob()" title="Resume from last chunk">↻ Resume</button>
+        </div>
+      </div>
     </div>
 
     <div class="pipeline" id="pipeline">
@@ -42,6 +54,34 @@
       </span>
     </p>
   </div>
+
+  <div
+    id="chunk-timeline-host"
+    hx-get="/api/jobs/{{ job.id }}/chunks"
+    hx-trigger="load, every 1500ms"
+    hx-swap="innerHTML"
+  ></div>
+
+  <script>
+    function toggleChunkPanel(idx) {
+      const el = document.getElementById('chunk-panel-' + idx);
+      if (!el) return;
+      el.open = !el.open;
+      if (el.open) el.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+    }
+
+    // Stop chunk polling once the job reaches a terminal state.
+    document.addEventListener('htmx:afterSettle', function(evt) {
+      if (evt.detail && evt.detail.target && evt.detail.target.id === 'chunk-timeline-host') {
+        var tl = document.getElementById('chunk-timeline');
+        if (tl && ['completed','failed'].includes(tl.dataset.status)) {
+          var host = document.getElementById('chunk-timeline-host');
+          if (host) host.removeAttribute('hx-trigger');
+          htmx.process(host);
+        }
+      }
+    });
+  </script>
 
   <div id="error-box" {% if not job.error_message %}style="display:none"{% endif %}>
     <div class="flash flash-error"><strong>Error:</strong> <span id="error-text">{{ job.error_message or '' }}</span></div>
@@ -144,6 +184,46 @@
 
   if (!TERMINAL.includes('{{ job.status.value }}')) {
     startSSE();
+  }
+
+  const ACTIVE_STATUSES = ['queued','ingesting','transcribing','generating','saving'];
+  const RESUMABLE = ['failed','paused'];
+  const JOB_ID = '{{ job.id }}';
+
+  function updateControls(status) {
+    const btnPause  = document.getElementById('btn-pause');
+    const btnCancel = document.getElementById('btn-cancel');
+    const btnResume = document.getElementById('btn-resume');
+    const isActive   = ACTIVE_STATUSES.includes(status);
+    const isResumable = RESUMABLE.includes(status);
+    if (btnPause)  btnPause.style.display  = isActive ? '' : 'none';
+    if (btnCancel) btnCancel.style.display = isActive ? '' : 'none';
+    if (btnResume) btnResume.style.display = isResumable ? '' : 'none';
+  }
+
+  // Wrap applyStatus so controls also update on every SSE/poll event.
+  const _origApply = applyStatus;
+  applyStatus = function(status, errorMsg, progressDetail) {
+    _origApply(status, errorMsg, progressDetail);
+    updateControls(status);
+  };
+  updateControls('{{ job.status.value }}');
+
+  function sendSignal(signal) {
+    const btn = document.getElementById('btn-' + signal);
+    if (btn) { btn.disabled = true; btn.textContent = signal === 'pause' ? '⏸ Pausing…' : '✕ Cancelling…'; }
+    fetch('/api/jobs/' + JOB_ID + '/' + signal, {method:'POST'})
+      .catch(() => { if (btn) btn.disabled = false; });
+  }
+
+  function resumeJob() {
+    const btn = document.getElementById('btn-resume');
+    if (btn) { btn.disabled = true; btn.textContent = '↻ Resuming…'; }
+    fetch('/api/jobs/' + JOB_ID + '/resume', {method:'POST'})
+      .then(r => r.ok
+        ? location.reload()
+        : r.json().then(d => { alert(d.detail); if (btn) btn.disabled = false; }))
+      .catch(() => { if (btn) btn.disabled = false; });
   }
 </script>
 {% endblock %}

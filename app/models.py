@@ -22,20 +22,53 @@ ClassType = _create_class_type_enum()
 
 CLASS_TYPE_LABELS = {ClassType(ct.id): ct.label for ct in CLASS_TYPES}
 CLASS_TYPE_ICONS = {ClassType(ct.id): ct.icon for ct in CLASS_TYPES}
+LEGACY_CLASS_TYPE_ALIASES = {
+    "lecture": "Clase",
+    "demo": "Clase",
+    "lab": "Práctica",
+    "practice": "Práctica",
+}
+
+
+def parse_class_type(value: str | ClassType | None) -> Optional[ClassType]:
+    if value is None or value == "":
+        return None
+    if isinstance(value, ClassType):
+        return value
+    normalized = LEGACY_CLASS_TYPE_ALIASES.get(str(value), str(value))
+    return ClassType(normalized)
 
 
 def get_class_type_label(id: str) -> str:
-    for ct in CLASS_TYPES:
-        if ct.id == id:
-            return ct.label
-    return id.capitalize()
+    parsed = parse_class_type(id)
+    if parsed is not None:
+        return CLASS_TYPE_LABELS[parsed]
+    return str(id).capitalize()
 
 
 def get_class_type_icon(id: str) -> str:
-    for ct in CLASS_TYPES:
-        if ct.id == id:
-            return ct.icon
+    parsed = parse_class_type(id)
+    if parsed is not None:
+        return CLASS_TYPE_ICONS[parsed]
     return ""
+
+
+class ChunkStatus(str, Enum):
+    PENDING = "pending"
+    PROCESSING = "processing"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+class ChunkSchema(BaseModel):
+    job_id: str
+    idx: int
+    start_time: int
+    duration: int
+    status: ChunkStatus
+    text: Optional[str] = None
+    attempts: int = 0
+    error: Optional[str] = None
 
 
 class JobStatus(str, Enum):
@@ -46,6 +79,8 @@ class JobStatus(str, Enum):
     SAVING = "saving"
     COMPLETED = "completed"
     FAILED = "failed"
+    PAUSED = "paused"
+    CANCELLED = "cancelled"
 
 
 # ── Request schemas ────────────────────────────────────────────────────────
@@ -72,11 +107,13 @@ class JobResponse(BaseModel):
     audio_filename: Optional[str] = None
     audio_duration_seconds: Optional[int] = None
     asr_provider: Optional[str] = None
+    asr_model: Optional[str] = None
     llm_model: Optional[str] = None
     error_message: Optional[str] = None
     progress_detail: Optional[str] = None
     verbatim_path: Optional[str] = None
     notes_path: Optional[str] = None
+    upload_path: Optional[str] = None
     created_at: Optional[datetime] = None
     completed_at: Optional[datetime] = None
 

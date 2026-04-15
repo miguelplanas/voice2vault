@@ -11,10 +11,11 @@ REFERENCE MATERIAL (professor's slides/notes):
 OBJECTIVE:
 Generate the BEST study material possible by combining what the professor said in class with the reference slide material. When the professor explains something that appears in the slides, enrich the explanation using both sources. Always prioritize the professor's verbal explanation.
 
-CRITICAL — INFORMATION INTEGRITY:
-1. **DO NOT INVENT ANYTHING**: Only use information present in the audio or slides.
-2. **Verbatim Quotes**: For CRITICAL points, include literal fragments from the professor in quotes.
-3. **Distinguish sources**: When expanding with slides, note it with `*(cf. slides)*`.
+CRITICAL — INFORMATION INTEGRITY AND EXHAUSTIVENESS:
+1. **DO NOT INVENT ANYTHING**: Only use information present in the transcript or slides.
+2. **CONSTANT Verbatim Quotes**: The professor explains in their own words. Quote their exact phrases frequently — reproduce their examples exactly as they said them, their analogies, their warnings, their anecdotes. Every verbatim quote enriches the notes.
+3. **MAXIMUM COVERAGE**: Cover ALL concepts mentioned, even tangential ones or those mentioned in passing. Do not over-summarize — expand each topic with sufficient detail.
+4. **Distinguish sources**: When expanding with slides, note it with `*(cf. slides)*`.
 
 STYLE AND FORMAT (OBSIDIAN MARKDOWN):
 1. **Highlight Important Content**:

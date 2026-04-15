@@ -60,7 +60,8 @@ def make_client(
 
 def with_retry(fn: Callable[[], T], label: str) -> T:
     """
-    Call fn() up to _MAX_RETRIES times, backing off on 429 / RESOURCE_EXHAUSTED.
+    Call fn() up to _MAX_RETRIES times, backing off on transient API errors.
+    Retryable: 429 / RESOURCE_EXHAUSTED (quota), 503 / UNAVAILABLE (overload).
     All other exceptions propagate immediately.
     """
     backoff = _BASE_BACKOFF
@@ -69,12 +70,15 @@ def with_retry(fn: Callable[[], T], label: str) -> T:
             return fn()
         except Exception as exc:
             exc_str = str(exc)
-            is_rate_limit = "429" in exc_str or "RESOURCE_EXHAUSTED" in exc_str
-            if not is_rate_limit or attempt == _MAX_RETRIES:
+            is_quota = "429" in exc_str or "RESOURCE_EXHAUSTED" in exc_str
+            is_overload = "503" in exc_str or "UNAVAILABLE" in exc_str
+            if not (is_quota or is_overload) or attempt == _MAX_RETRIES:
                 raise
-            wait = min(_parse_retry_after(exc_str) or backoff, 90)
+            # 503s need a longer initial wait — infrastructure overload, not quota
+            base_wait = 30 if is_overload and not is_quota else backoff
+            wait = min(_parse_retry_after(exc_str) or base_wait, 120)
             logger.warning(
-                "%s: rate-limited (attempt %d/%d), retrying in %.0fs — %s",
+                "%s: transient error (attempt %d/%d), retrying in %.0fs — %s",
                 label,
                 attempt,
                 _MAX_RETRIES,

@@ -2,6 +2,7 @@
 Routes: browse transcription history, view individual lecture notes.
 """
 
+from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -10,7 +11,7 @@ from fastapi.templating import Jinja2Templates
 
 from app.config import CLASS_TYPES, normalize_path
 from app.db.repository import Repository
-from app.models import ClassType, JobStatus, get_class_type_label
+from app.models import ClassType, JobStatus, get_class_type_label, parse_class_type
 
 router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
@@ -30,9 +31,7 @@ async def history_page(
     page: int = 1,
     repo: Repository = Depends(get_repo),
 ):
-    class_type_filter: Optional[ClassType] = (
-        ClassType(class_type) if class_type else None
-    )
+    class_type_filter: Optional[ClassType] = parse_class_type(class_type) if class_type else None
     limit = 20
     offset = (page - 1) * limit
 
@@ -53,6 +52,7 @@ async def history_page(
             "jobs": jobs,
             "subjects": subjects,
             "class_types": CLASS_TYPES,
+            "get_class_type_label": get_class_type_label,
             "job_statuses": list(JobStatus),
             "filters": {
                 "subject_id": subject_id,

@@ -1,0 +1,150 @@
+{#
+  Chunk timeline partial — polled by HTMX.
+  Outer element carries hx-* attrs so polling continues until terminal.
+#}
+{% set terminal = job.status.value in ['completed', 'failed'] %}
+<section
+  id="chunk-timeline"
+  class="chunk-timeline"
+  data-status="{{ job.status.value }}"
+>
+  <header class="chunk-timeline__header">
+    <div>
+      <span class="chunk-timeline__eyebrow">Transcription stream</span>
+      <h2 class="chunk-timeline__title">
+        {% if total_count %}
+          <span class="chunk-timeline__count">{{ done_count }}<span class="chunk-timeline__slash">/</span>{{ total_count }}</span>
+          <span class="chunk-timeline__unit">chunks</span>
+        {% else %}
+          <span class="chunk-timeline__count chunk-timeline__count--pending">— / —</span>
+          <span class="chunk-timeline__unit">awaiting split</span>
+        {% endif %}
+      </h2>
+    </div>
+    <div class="chunk-timeline__pulse chunk-timeline__pulse--{{ job.status.value }}">
+      <span class="chunk-timeline__dot"></span>
+      <span>{{ job.status.value }}</span>
+    </div>
+  </header>
+
+  {% if chunks %}
+  <div class="chunk-track" role="list" aria-label="Audio chunks">
+    {% for c in chunks %}
+      {% set pct = (c.duration / total_duration * 100) if total_duration > 0 else 0 %}
+      <button
+        type="button"
+        role="listitem"
+        class="chunk-cell chunk-cell--{{ c.status.value }}"
+        style="flex: {{ '%.4f'|format(pct) }} 1 0;"
+        data-chunk-idx="{{ c.idx }}"
+        aria-expanded="false"
+        onclick="toggleChunkPanel({{ c.idx }})"
+        title="Chunk {{ c.idx + 1 }} · {{ '%02d'|format(c.start_time // 60) }}:{{ '%02d'|format(c.start_time % 60) }} → {{ '%02d'|format((c.start_time + c.duration) // 60) }}:{{ '%02d'|format((c.start_time + c.duration) % 60) }} · {{ c.status.value }}"
+      >
+        <span class="chunk-cell__index">{{ '%02d'|format(c.idx + 1) }}</span>
+        <span class="chunk-cell__glyph" aria-hidden="true"></span>
+      </button>
+    {% endfor %}
+  </div>
+
+  <div class="chunk-ruler" aria-hidden="true">
+    {% for c in chunks %}
+      {% set pct = (c.duration / total_duration * 100) if total_duration > 0 else 0 %}
+      <span class="chunk-tick" style="flex: {{ '%.4f'|format(pct) }} 1 0;">
+        {{ '%d:%02d'|format(c.start_time // 60, c.start_time % 60) }}
+      </span>
+    {% endfor %}
+  </div>
+
+  <div class="chunk-legend">
+    <span class="chunk-legend__item"><i class="swatch swatch--pending"></i>Pending</span>
+    <span class="chunk-legend__item"><i class="swatch swatch--processing"></i>Processing</span>
+    <span class="chunk-legend__item"><i class="swatch swatch--completed"></i>Done</span>
+    <span class="chunk-legend__item"><i class="swatch swatch--failed"></i>Failed</span>
+  </div>
+
+  {# ── Rolling verbatim stream ───────────────────────────────────────────── #}
+  {% set completed_chunks = chunks | selectattr('status.value', 'equalto', 'completed') | list %}
+  {% set processing_chunks = chunks | selectattr('status.value', 'equalto', 'processing') | list %}
+  <div class="chunk-stream">
+    <div class="chunk-stream__header">
+      <span class="chunk-stream__label">Verbatim stream</span>
+      {% if word_count %}
+      <span class="chunk-stream__words">~{{ word_count }} words transcribed</span>
+      {% endif %}
+    </div>
+    <div class="chunk-stream__body" id="chunk-stream-body">
+      {% if completed_chunks or processing_chunks %}
+        {% for c in chunks %}
+          {% if c.status.value == 'completed' and c.text %}
+          <span class="chunk-stream__block chunk-stream__block--done" data-chunk="{{ c.idx }}">{{ c.text }}</span>
+          {% elif c.status.value == 'processing' %}
+          <span class="chunk-stream__block chunk-stream__block--active" data-chunk="{{ c.idx }}"><span class="chunk-stream__cursor"></span></span>
+          {% elif c.status.value == 'failed' %}
+          <span class="chunk-stream__block chunk-stream__block--fail" data-chunk="{{ c.idx }}">[chunk {{ c.idx + 1 }} failed: {{ c.error or '?' }}]</span>
+          {% endif %}
+        {% endfor %}
+      {% else %}
+        <span class="chunk-stream__waiting">Waiting for first chunk…</span>
+      {% endif %}
+    </div>
+  </div>
+
+  {# ── Collapsible per-chunk details (errors / retry info) ──────────────── #}
+  {% set error_chunks = chunks | selectattr('status.value', 'equalto', 'failed') | list %}
+  {% if error_chunks or chunks | selectattr('attempts', 'gt', 1) | list %}
+  <div class="chunk-details">
+    {% for c in chunks %}
+    {% if c.status.value == 'failed' or c.attempts > 1 %}
+    <details class="chunk-detail chunk-detail--{{ c.status.value }}" id="chunk-panel-{{ c.idx }}">
+      <summary>
+        <span class="chunk-detail__idx">Chunk {{ '%02d'|format(c.idx + 1) }}</span>
+        <span class="chunk-detail__time">
+          {{ '%02d'|format(c.start_time // 60) }}:{{ '%02d'|format(c.start_time % 60) }}
+          <span class="chunk-detail__arrow">→</span>
+          {{ '%02d'|format((c.start_time + c.duration) // 60) }}:{{ '%02d'|format((c.start_time + c.duration) % 60) }}
+        </span>
+        <span class="chunk-detail__status chunk-detail__status--{{ c.status.value }}">
+          {{ c.status.value }}{% if c.attempts > 1 %} · {{ c.attempts }} attempts{% endif %}
+        </span>
+      </summary>
+      <div class="chunk-detail__body">
+        {% if c.status.value == 'failed' %}
+          <p class="chunk-error">{{ c.error or 'Unknown error' }}</p>
+        {% elif c.status.value == 'completed' and c.text %}
+          <p class="chunk-verbatim">{{ c.text }}</p>
+        {% endif %}
+      </div>
+    </details>
+    {% endif %}
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% else %}
+  <div class="chunk-empty">
+    <span class="chunk-empty__pulse"></span>
+    <p>Splitting audio… the timeline will populate in a moment.</p>
+  </div>
+  {% endif %}
+
+  {% if job.status.value == 'failed' %}
+  <div class="chunk-resume">
+    <div class="chunk-resume__msg">
+      {% if job.upload_path %}
+        Upload is still on disk. Resume will pick up from the first unfinished chunk.
+      {% else %}
+        Original audio was cleaned up. You'll need to re-upload.
+      {% endif %}
+    </div>
+    {% if job.upload_path %}
+    <button
+      type="button"
+      class="btn btn-primary chunk-resume__btn"
+      hx-post="/api/jobs/{{ job.id }}/resume"
+      hx-swap="none"
+      hx-on::after-request="location.reload()"
+    >↻ Resume from last chunk</button>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>

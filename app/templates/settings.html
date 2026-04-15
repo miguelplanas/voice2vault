@@ -19,6 +19,12 @@
 </div>
 {% endif %}
 
+{% if settings_error %}
+<div class="flash flash-error">
+  {{ settings_error }}
+</div>
+{% endif %}
+
 <form method="post" action="/api/settings">
 
   <!-- 01 · Vault ─────────────────────────────────────────────────────────── -->
@@ -127,6 +133,18 @@
           </select>
         </label>
       </div>
+      <div class="grid-2" style="margin-top:1.1rem">
+        <label style="margin-top:0">Max Tokens
+          <span class="hint">LLM output token limit</span>
+          <input type="number" name="llm_max_tokens" min="1" max="200000"
+            value="{{ env.get('V2V_LLM_MAX_TOKENS', settings.llm_max_tokens) }}" required />
+        </label>
+        <label style="margin-top:0">Temperature
+          <span class="hint">0 = deterministic, 2 = creative</span>
+          <input type="number" name="llm_temperature" min="0" max="2" step="0.05"
+            value="{{ env.get('V2V_LLM_TEMPERATURE', settings.llm_temperature) }}" required />
+        </label>
+      </div>
     </div>
   </div>
 
@@ -153,8 +171,11 @@
 
       <div id="google-aistudio-fields">
         <label>Google API Key
-          <input type="password" name="google_api_key" value="{{ env.get('V2V_GOOGLE_API_KEY', '') }}"
+          <input type="password" name="google_api_key" value=""
             placeholder="AIza…" autocomplete="off" />
+          {% if secret_statuses.get('V2V_GOOGLE_API_KEY') %}
+          <span class="hint">Configured. Leave blank to keep the existing key.</span>
+          {% endif %}
         </label>
       </div>
 
@@ -176,10 +197,42 @@
       </div>
 
       <label>Groq API Key
-        <input type="password" name="groq_api_key" value="{{ env.get('V2V_GROQ_API_KEY', '') }}" placeholder="gsk_…"
+        <input type="password" name="groq_api_key" value="" placeholder="gsk_…"
           autocomplete="off" />
+        {% if secret_statuses.get('V2V_GROQ_API_KEY') %}
+        <span class="hint">Configured. Leave blank to keep the existing key.</span>
+        {% endif %}
       </label>
 
+    </div>
+  </div>
+
+  <!-- 05 · Processing ──────────────────────────────────────────────────── -->
+  <div class="settings-section">
+    <div class="settings-section-hd">
+      <span class="settings-section-num">05</span>
+      <div>
+        <h3>Processing</h3>
+        <p class="settings-section-desc">Audio chunking and upload limits.</p>
+      </div>
+    </div>
+    <div class="settings-section-body">
+      <div class="grid-2">
+        <label style="margin-top:0">Chunk Duration (s)
+          <span class="hint">Seconds per audio chunk — e.g. 1800 = 30 min</span>
+          <input type="number" name="chunk_duration" min="60"
+            value="{{ env.get('V2V_CHUNK_DURATION', settings.chunk_duration) }}" required />
+        </label>
+        <label style="margin-top:0">Chunk Overlap (s)
+          <span class="hint">Overlap between consecutive chunks</span>
+          <input type="number" name="chunk_overlap" min="0"
+            value="{{ env.get('V2V_CHUNK_OVERLAP', settings.chunk_overlap) }}" required />
+        </label>
+      </div>
+      <label>Max Upload Size (MB)
+        <input type="number" name="max_upload_size_mb" min="1"
+          value="{{ env.get('V2V_MAX_UPLOAD_SIZE_MB', settings.max_upload_size_mb) }}" required />
+      </label>
     </div>
   </div>
 

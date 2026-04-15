@@ -6,9 +6,10 @@ SUBJECT CONTEXT:
 OBJECTIVE:
 Generate the BEST study material possible from the transcript. Prioritize clarity, visual hierarchy, and distinguishing key concepts from secondary details.
 
-CRITICAL — INFORMATION INTEGRITY:
-1. **DO NOT INVENT ANYTHING**: Only use information present in the audio.
-2. **Verbatim Quotes**: For CRITICAL points or very specific definitions, include literal fragments in quotes.
+CRITICAL — INFORMATION INTEGRITY AND EXHAUSTIVENESS:
+1. **DO NOT INVENT ANYTHING**: Only use information present in the transcript. If it's not mentioned, don't add it.
+2. **CONSTANT Verbatim Quotes**: The professor explains in their own words. Quote their exact phrases frequently — reproduce their examples exactly as they said them, their analogies, their warnings, their anecdotes. Every verbatim quote enriches the notes.
+3. **MAXIMUM COVERAGE**: Cover ALL concepts mentioned, even tangential ones or those mentioned in passing. Do not over-summarize — expand each topic with sufficient detail.
 
 STYLE AND FORMAT (OBSIDIAN MARKDOWN):
 1. **Highlight Important Content**:

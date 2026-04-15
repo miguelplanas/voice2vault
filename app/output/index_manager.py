@@ -3,12 +3,16 @@ Auto-generates and updates the subject-level index.md file in the vault.
 Groups entries by topic, shows all class types with appropriate icons.
 """
 
+import logging
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import List, Optional
 from dataclasses import dataclass
 
-from app.models import ClassType, CLASS_TYPE_ICONS, CLASS_TYPE_LABELS
+from app.models import ClassType, CLASS_TYPE_ICONS, CLASS_TYPE_LABELS, parse_class_type
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -17,7 +21,7 @@ class IndexEntry:
     topic_name: Optional[str]
     class_type: ClassType
     class_number: int
-    vault_relative: str     # path relative to vault root (for wikilinks)
+    vault_relative: str  # path relative to vault root (for wikilinks)
 
 
 class IndexManager:
@@ -34,7 +38,31 @@ class IndexManager:
         Add new_entry to (or update) the index file at index_path.
         Creates the file if it doesn't exist.
         """
-        entries = self._scan_existing(index_path.parent) if index_path.exists() else []
+        index_existed = index_path.exists()
+        transcriptions_dir = index_path.parent
+        entries = self._scan_existing(transcriptions_dir) if index_existed else []
+
+        if index_existed and len(entries) == 0:
+            subdirs = (
+                list(transcriptions_dir.iterdir())
+                if transcriptions_dir.exists()
+                else []
+            )
+            topic_dirs = [
+                d for d in subdirs if d.is_dir() and d.name.startswith("topic-")
+            ]
+            logger.warning(
+                "Index existed at %s but scan found 0 entries. "
+                "transcriptions_dir=%s, subdirs=%s, topic_dirs=%s",
+                index_path,
+                transcriptions_dir,
+                [d.name for d in subdirs],
+                [d.name for d in topic_dirs],
+            )
+        else:
+            logger.debug(
+                "Index scan: found %d entries for %s", len(entries), transcriptions_dir
+            )
 
         # Add if not already present (idempotent)
         key = (new_entry.topic_number, new_entry.class_type, new_entry.class_number)
@@ -45,12 +73,19 @@ class IndexManager:
 
         entries.sort(key=lambda e: (e.topic_number, e.class_type.value, e.class_number))
         content = self._render(entries, subject_name, subject_slug)
-        index_path.write_text(content, encoding="utf-8")
+        self._atomic_write(index_path, content)
 
     def _scan_existing(self, transcriptions_dir: Path) -> List[IndexEntry]:
         """Scan existing lecture folders and parse them back into IndexEntry objects."""
         entries: List[IndexEntry] = []
-        for topic_dir in transcriptions_dir.iterdir():
+        try:
+            topic_dirs = list(transcriptions_dir.iterdir())
+        except Exception as exc:
+            logger.error(
+                "Cannot read transcriptions_dir %s: %s", transcriptions_dir, exc
+            )
+            return entries
+        for topic_dir in topic_dirs:
             if not topic_dir.is_dir() or not topic_dir.name.startswith("topic-"):
                 continue
             try:
@@ -66,19 +101,23 @@ class IndexManager:
                     continue
                 type_str, num_str = parts
                 try:
-                    class_type = ClassType(type_str)
+                    class_type = parse_class_type(type_str)
                     class_num = int(num_str)
+                    if class_type is None:
+                        continue
                 except (ValueError, KeyError):
                     continue
 
                 rel = f"{transcriptions_dir.parent.name}/transcriptions/{topic_dir.name}/{lecture_dir.name}"
-                entries.append(IndexEntry(
-                    topic_number=topic_num,
-                    topic_name=None,
-                    class_type=class_type,
-                    class_number=class_num,
-                    vault_relative=rel,
-                ))
+                entries.append(
+                    IndexEntry(
+                        topic_number=topic_num,
+                        topic_name=None,
+                        class_type=class_type,
+                        class_number=class_num,
+                        vault_relative=rel,
+                    )
+                )
         return entries
 
     @staticmethod
@@ -112,3 +151,13 @@ class IndexManager:
             "",
         ]
         return "\n".join(lines)
+
+    @staticmethod
+    def _atomic_write(path: Path, content: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", dir=path.parent, delete=False
+        ) as handle:
+            handle.write(content)
+            tmp_path = Path(handle.name)
+        tmp_path.replace(path)

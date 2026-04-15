@@ -2,7 +2,7 @@
 
 A personal BYOK (Bring Your Own Key) web app that transcribes university lectures into structured Obsidian study notes.
 
-Upload an audio file, select the subject and unit, and Voice2Vault transcribes it locally with Whisper (or via Gemini ASR), then sends the transcript to an LLM of your choice to generate clean, hierarchical study notes saved directly to your vault.
+Upload an audio file, select the subject and unit, and Voice2Vault transcribes it locally with Whisper or via Google ASR, then sends the transcript to a configured LLM backend to generate clean, hierarchical study notes saved directly to your vault.
 
 ---
 
@@ -10,7 +10,7 @@ Upload an audio file, select the subject and unit, and Voice2Vault transcribes i
 
 - **Dual output** — verbatim transcription + structured study notes (Obsidian Markdown)
 - **Local ASR** — faster-whisper runs fully offline; no audio leaves your machine
-- **BYOK LLM** — aisuite supports OpenAI, Anthropic, Vertex AI (Gemini), Ollama, and others
+- **BYOK LLM** — built-in `provider:model` wrapper for Google, Groq, Ollama, LM Studio, and vLLM
 - **Obsidian-native** — YAML frontmatter, wikilinks, callout blocks, auto-updated index files
 - **Subject/Unit taxonomy** — organize notes by subject and unit; vault folders are derived from slugs
 - **PDF slides context** — optionally attach course slides; the LLM links lecture content to your slides
@@ -26,7 +26,7 @@ Upload an audio file, select the subject and unit, and Voice2Vault transcribes i
 | Web framework | FastAPI + Jinja2 + HTMX |
 | ASR (local) | faster-whisper |
 | ASR (cloud) | Google Gemini Audio |
-| LLM | aisuite (`provider:model` format) |
+| LLM | Built-in multi-provider wrapper (`provider:model` format) |
 | Database | SQLite via aiosqlite (no ORM) |
 | PDF extraction | PyMuPDF |
 | Audio chunking | ffmpeg (system dependency) |
@@ -86,34 +86,47 @@ All variables use the `V2V_` prefix.
 
 | Variable | Default | Description |
 |---|---|---|
-| `V2V_OBSIDIAN_VAULT_PATH` | — | **Required.** Absolute path to your vault |
-| `V2V_ASR_PROVIDER` | `whisper` | `whisper` or `gemini` |
-| `V2V_WHISPER_MODEL_SIZE` | `base` | `tiny` / `base` / `small` / `medium` / `large-v3` |
-| `V2V_LLM_MODEL` | `openai:gpt-4o-mini` | aisuite model string: `provider:model` |
-| `V2V_LANGUAGE` | `es` | Note output language: `es` or `en` |
-| `V2V_OPENAI_API_KEY` | — | OpenAI API key |
-| `V2V_ANTHROPIC_API_KEY` | — | Anthropic API key |
-| `V2V_GOOGLE_API_KEY` | — | Google API key (Gemini ASR only) |
-| `V2V_GOOGLE_PROJECT_ID` | — | GCP project ID (Vertex AI LLM) |
-| `V2V_GOOGLE_REGION` | `us-central1` | GCP region (Vertex AI LLM) |
-| `V2V_GOOGLE_APPLICATION_CREDENTIALS` | — | Path to service account JSON (Vertex AI LLM) |
-| `V2V_MAX_UPLOAD_SIZE_MB` | `500` | Max audio upload size |
+| `V2V_OBSIDIAN_VAULT_PATH` | `/absolute/path/to/your/ObsidianVault` | **Required.** Absolute path to your vault |
+| `V2V_ASR_PROVIDER` | `whisper` | Speech-to-text provider |
+| `V2V_WHISPER_MODEL_SIZE` | `base` | Whisper model size |
+| `V2V_WHISPER_DEVICE` | `cpu` | Whisper execution device |
+| `V2V_WHISPER_COMPUTE_TYPE` | `int8` | Whisper compute precision |
+| `V2V_GEMINI_ASR_MODEL` | `gemini-3-flash-preview` | Gemini ASR model |
+| `V2V_CLOUD_STT_MODEL` | `chirp_3` | Google Cloud STT model |
+| `V2V_LLM_MODEL` | `google:gemini-3-flash-preview` | `provider:model` string for supported LLM backends |
+| `V2V_LLM_MAX_TOKENS` | `8192` | Maximum output tokens for the notes LLM |
+| `V2V_LLM_TEMPERATURE` | `0.3` | Sampling temperature for the notes LLM |
+| `V2V_LANGUAGE` | `es` | Note output language |
+| `V2V_CHUNK_DURATION` | `1800` | Seconds per ASR chunk |
+| `V2V_CHUNK_OVERLAP` | `10` | Overlap between ASR chunks in seconds |
+| `V2V_MAX_UPLOAD_SIZE_MB` | `500` | Max audio upload size in MB |
+| `V2V_HOST` | `127.0.0.1` | Server bind host |
+| `V2V_PORT` | `8000` | Server bind port |
+| `V2V_DEBUG` | `false` | Enable debug logging |
 | `V2V_DB_PATH` | `voice2vault.db` | SQLite database path |
+| `V2V_GOOGLE_API_KEY` | — | Google API key (Gemini ASR, optional Google AI Studio LLM) |
+| `V2V_GOOGLE_BACKEND` | `aistudio` | Google LLM backend |
+| `V2V_GOOGLE_PROJECT` | — | GCP project ID (required for vertex or cloud_stt) |
+| `V2V_GOOGLE_LOCATION` | `us` | GCP location/region |
+| `V2V_GOOGLE_SERVICE_ACCOUNT_JSON` | — | Path to service account JSON |
+| `V2V_GROQ_API_KEY` | — | Groq API key |
 
 ### LLM model examples
 
 ```
-openai:gpt-4o-mini
-openai:gpt-4o
-anthropic:claude-haiku-4-5-20251001
-anthropic:claude-sonnet-4-20250514
-google:gemini-2.5-flash          # requires Vertex AI credentials
+google:gemini-3-flash-preview
+google:gemini-2.5-flash
+google:gemini-3.1-pro-preview
+groq:llama-3.3-70b-versatile
 ollama:llama3
+lmstudio:local-model
+vllm:qwen
 ```
 
 ### Using Google Gemini via Vertex AI
 
-The `google:` provider in aisuite uses **Vertex AI**, not the Gemini API key. You need:
+The `google:` provider can use **AI Studio** or **Vertex AI**, depending on `V2V_GOOGLE_BACKEND`.
+For Vertex AI you need:
 
 1. A GCP project with the Vertex AI API enabled
 2. A service account with the **Vertex AI User** role
@@ -121,9 +134,10 @@ The `google:` provider in aisuite uses **Vertex AI**, not the Gemini API key. Yo
 
 Set in Settings (or `.env`):
 ```env
-V2V_GOOGLE_PROJECT_ID=my-gcp-project
-V2V_GOOGLE_REGION=us-central1
-V2V_GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account.json
+V2V_GOOGLE_BACKEND=vertex
+V2V_GOOGLE_PROJECT=my-gcp-project
+V2V_GOOGLE_LOCATION=us
+V2V_GOOGLE_SERVICE_ACCOUNT_JSON=/path/to/service-account.json
 ```
 
 ---
@@ -153,7 +167,7 @@ app/
 │   ├── whisper_provider.py  # faster-whisper (local)
 │   └── gemini_provider.py   # Google Gemini Audio (cloud)
 ├── llm/
-│   ├── provider.py          # aisuite wrapper
+│   ├── provider.py          # multi-provider wrapper
 │   └── prompts/             # System prompt templates (.txt)
 ├── ingest/
 │   ├── audio_processor.py   # ffmpeg chunking for large files

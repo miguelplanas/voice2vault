@@ -2,6 +2,11 @@
 {% set active_page = 'history' %}
 {% block title %}{{ job.subject_name }} — {% if job.class_type %}{{ get_class_type_label(job.class_type.value) }}{% else %}Class{% endif %} {{ job.class_number }} — Voice2Vault{% endblock %}
 
+{% block head %}
+{{ super() }}
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+{% endblock %}
+
 {% block content %}
 <div style="margin-bottom:0.5rem">
   <a href="/history" style="font-size:0.825rem; color:var(--t-secondary)">← History</a>
@@ -29,7 +34,7 @@
 <div id="tab-notes" class="tab-content {% if active_tab == 'notes' %}active{% endif %}">
   {% if notes_content %}
   <div class="markdown-body" id="notes-rendered"></div>
-  <script>document.getElementById('notes-rendered').innerHTML = renderMarkdown({{ notes_content | tojson }});</script>
+  <script>document.getElementById('notes-rendered').innerHTML = marked.parse(stripFrontmatter({{ notes_content | tojson }}));</script>
   {% else %}
   <p class="muted">Notes file not found at expected vault path.</p>
   {% endif %}
@@ -38,7 +43,7 @@
 <div id="tab-verbatim" class="tab-content {% if active_tab == 'verbatim' %}active{% endif %}">
   {% if verbatim_content %}
   <div class="markdown-body" id="verbatim-rendered"></div>
-  <script>document.getElementById('verbatim-rendered').innerHTML = renderMarkdown({{ verbatim_content | tojson }});</script>
+  <script>document.getElementById('verbatim-rendered').innerHTML = marked.parse(stripFrontmatter({{ verbatim_content | tojson }}));</script>
   {% else %}
   <p class="muted">Verbatim file not found at expected vault path.</p>
   {% endif %}
@@ -52,26 +57,8 @@ function showTab(name) {
   document.querySelector('.tab-btn[data-tab="' + name + '"]').classList.add('active');
 }
 
-function renderMarkdown(md) {
-  return md
-    .replace(/^---[\s\S]*?---\n/, '')
-    .replace(/^> \[!(\w+)\] ?(.*)\n((?:> .*\n?)*)/gm, (_, type, title, body) => {
-      const text = body.replace(/^> ?/gm, '');
-      const icons = {IMPORTANT:'⚠️',TIP:'💡',WARNING:'🚨',NOTE:'📌',Definición:'📖',Definition:'📖'};
-      return `<blockquote><strong>${icons[type.toUpperCase()]||'📌'} ${title||type}</strong><br>${text}</blockquote>`;
-    })
-    .replace(/^### (.+)$/gm,'<h3>$1</h3>')
-    .replace(/^## (.+)$/gm,'<h2>$1</h2>')
-    .replace(/^# (.+)$/gm,'<h1>$1</h1>')
-    .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
-    .replace(/\*(.+?)\*/g,'<em>$1</em>')
-    .replace(/`([^`]+)`/g,'<code>$1</code>')
-    .replace(/^> (.+)$/gm,'<blockquote>$1</blockquote>')
-    .replace(/^- (.+)$/gm,'<li>$1</li>')
-    .replace(/(<li>.*<\/li>\n?)+/g, s=>`<ul>${s}</ul>`)
-    .replace(/\n{2,}/g,'</p><p>')
-    .replace(/^(?!<[hublp])/,'<p>')
-    .replace(/$(?!<\/[hublp])/,'</p>');
+function stripFrontmatter(md) {
+  return md.replace(/^---[\s\S]*?---\n?/, '');
 }
 </script>
 {% endblock %}

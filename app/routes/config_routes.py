@@ -2,13 +2,22 @@
 Routes: settings page — read/write .env configuration.
 """
 
-from pathlib import Path
-
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from pydantic import ValidationError
 
-from app.config import settings
+from app.config import (
+    ASR_ENGINES,
+    LLM_MODELS,
+    SECRET_ENV_KEYS,
+    WHISPER_COMPUTE_TYPES,
+    WHISPER_DEVICES,
+    ConfigStore,
+    Settings,
+    format_validation_error,
+    settings_from_env,
+)
 from app.db.repository import Repository
 
 router = APIRouter()
@@ -19,59 +28,49 @@ def get_repo(request: Request) -> Repository:
     return request.app.state.repo
 
 
-ENV_FILE = Path(".env")
+def get_config_store(request: Request) -> ConfigStore:
+    return request.app.state.config_store
 
 
-def _read_env() -> dict:
-    """Read .env into a dict (skip comments and blanks)."""
-    env: dict = {}
-    if ENV_FILE.exists():
-        for line in ENV_FILE.read_text().splitlines():
-            line = line.strip()
-            if line and not line.startswith("#") and "=" in line:
-                k, _, v = line.partition("=")
-                env[k.strip()] = v.strip()
-    return env
+def get_runtime_settings(request: Request) -> Settings:
+    return request.app.state.settings
 
 
-def _write_env(env: dict) -> None:
-    """Write dict back to .env."""
-    lines = [f"{k}={v}" for k, v in env.items()]
-    ENV_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
+def _env_for_display(env: dict[str, str]) -> dict[str, str]:
+    display = dict(env)
+    for key in SECRET_ENV_KEYS:
+        display[key] = ""
+    return display
 
 
-@router.get("/settings", response_class=HTMLResponse)
-async def settings_page(request: Request):
-    from app.config import (
-        ASR_ENGINES,
-        LLM_MODELS,
-        WHISPER_DEVICES,
-        WHISPER_COMPUTE_TYPES,
-    )
-
-    env = _read_env()
+def _render_settings_page(
+    request: Request,
+    env: dict[str, str],
+    settings: Settings,
+    secret_statuses: dict[str, bool],
+    error_message: str | None = None,
+    status_code: int = 200,
+) -> HTMLResponse:
     return templates.TemplateResponse(
         request,
         "settings.html",
         {
-            "env": env,
+            "env": _env_for_display(env),
             "settings": settings,
             "asr_engines": ASR_ENGINES,
             "llm_models": LLM_MODELS,
             "whisper_devices": WHISPER_DEVICES,
             "whisper_compute_types": WHISPER_COMPUTE_TYPES,
+            "secret_statuses": secret_statuses,
+            "settings_error": error_message,
         },
+        status_code=status_code,
     )
 
 
-@router.post("/api/settings")
-async def update_settings(request: Request):
-    from app.config import ASR_ENGINES
+def _merge_form_into_env(form, current_env: dict[str, str]) -> dict[str, str]:
+    merged = dict(current_env)
 
-    form = await request.form()
-    env = _read_env()
-
-    # Scalar settings
     for env_key, form_key in [
         ("V2V_OBSIDIAN_VAULT_PATH", "obsidian_vault_path"),
         ("V2V_ASR_PROVIDER", "asr_provider"),
@@ -83,32 +82,72 @@ async def update_settings(request: Request):
         ("V2V_GOOGLE_PROJECT", "google_project"),
         ("V2V_GOOGLE_LOCATION", "google_location"),
         ("V2V_GOOGLE_SERVICE_ACCOUNT_JSON", "google_service_account_json"),
+        ("V2V_LLM_MAX_TOKENS", "llm_max_tokens"),
+        ("V2V_LLM_TEMPERATURE", "llm_temperature"),
+        ("V2V_CHUNK_DURATION", "chunk_duration"),
+        ("V2V_CHUNK_OVERLAP", "chunk_overlap"),
+        ("V2V_MAX_UPLOAD_SIZE_MB", "max_upload_size_mb"),
     ]:
-        val = str(form.get(form_key, "") or "").strip()
-        if val:
-            env[env_key] = val
+        value = str(form.get(form_key, "") or "").strip()
+        if value:
+            merged[env_key] = value
 
-    # ASR model fields — driven entirely by the registry, no hardcoding here
     for spec in ASR_ENGINES.values():
-        val = str(form.get(spec.form_field, "") or "").strip()
-        if val:
-            env[spec.env_var] = val
+        value = str(form.get(spec.form_field, "") or "").strip()
+        if value:
+            merged[spec.env_var] = value
 
-    # API keys — only write if provided (never overwrite with blank)
     for env_key, form_key in [
         ("V2V_GOOGLE_API_KEY", "google_api_key"),
         ("V2V_GROQ_API_KEY", "groq_api_key"),
     ]:
-        val = str(form.get(form_key, "") or "").strip()
-        if val:
-            env[env_key] = val
+        value = str(form.get(form_key, "") or "").strip()
+        if value:
+            merged[env_key] = value
 
-    _write_env(env)
-    settings.reload()
+    return merged
+
+
+@router.get("/settings", response_class=HTMLResponse)
+async def settings_page(
+    request: Request,
+    config_store: ConfigStore = Depends(get_config_store),
+    settings: Settings = Depends(get_runtime_settings),
+):
+    env = config_store.read_env()
+    return _render_settings_page(
+        request=request,
+        env=env,
+        settings=settings,
+        secret_statuses=config_store.secret_statuses(),
+    )
+
+
+@router.post("/api/settings")
+async def update_settings(
+    request: Request,
+    config_store: ConfigStore = Depends(get_config_store),
+):
+    form = await request.form()
+    current_env = config_store.read_env()
+    candidate_env = _merge_form_into_env(form, current_env)
+
+    try:
+        validated_settings = settings_from_env(candidate_env)
+        validated_settings.validate_vault_path()
+    except (ValidationError, ValueError) as exc:
+        return _render_settings_page(
+            request=request,
+            env=candidate_env,
+            settings=request.app.state.settings,
+            secret_statuses=config_store.secret_statuses(),
+            error_message=format_validation_error(exc),
+            status_code=400,
+        )
+
+    config_store.write_env(candidate_env)
+    request.app.state.settings = validated_settings
     return RedirectResponse(url="/settings?saved=1", status_code=303)
-
-
-# ── Subjects HTML partials (for HTMX) ─────────────────────────────────────
 
 
 async def _render_subjects(request: Request, repo: Repository) -> HTMLResponse:
@@ -149,9 +188,6 @@ async def delete_subject_htmx(
 ):
     await repo.delete_subject(subject_id)
     return await _render_subjects(request, repo)
-
-
-# ── Units (topics) HTML partials ──────────────────────────────────────────
 
 
 async def _render_units(
@@ -197,8 +233,5 @@ async def delete_unit_htmx(
     unit_id: int,
     repo: Repository = Depends(get_repo),
 ):
-    await repo.db.conn.execute(
-        "DELETE FROM topics WHERE id = ? AND subject_id = ?", (unit_id, subject_id)
-    )
-    await repo.db.conn.commit()
+    await repo.delete_topic(subject_id, unit_id)
     return await _render_units(request, repo, subject_id)

@@ -27,23 +27,60 @@ CREATE TABLE IF NOT EXISTS topics (
 );
 
 CREATE TABLE IF NOT EXISTS jobs (
-    id                    TEXT PRIMARY KEY,
-    subject_id            INTEGER REFERENCES subjects(id),
-    topic_id              INTEGER REFERENCES topics(id),
-    class_type            TEXT    NOT NULL,
-    class_number          INTEGER NOT NULL,
-    status                TEXT    NOT NULL DEFAULT 'queued',
-    error_message         TEXT,
-    audio_filename        TEXT    NOT NULL,
+    id                     TEXT PRIMARY KEY,
+    subject_id             INTEGER REFERENCES subjects(id),
+    topic_id               INTEGER REFERENCES topics(id),
+    class_type             TEXT    NOT NULL,
+    class_number           INTEGER NOT NULL,
+    status                 TEXT    NOT NULL DEFAULT 'queued',
+    error_message          TEXT,
+    audio_filename         TEXT    NOT NULL,
     audio_duration_seconds INTEGER,
-    verbatim_path         TEXT,
-    notes_path            TEXT,
-    asr_provider          TEXT,
-    llm_model             TEXT,
-    created_at            TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    completed_at          TIMESTAMP
+    verbatim_path          TEXT,
+    notes_path             TEXT,
+    asr_provider           TEXT,
+    asr_model              TEXT,
+    llm_model              TEXT,
+    progress_detail        TEXT,
+    created_at             TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    completed_at           TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    version    INTEGER PRIMARY KEY,
+    applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 """
+
+MIGRATIONS: list[tuple[int, tuple[str, ...]]] = [
+    (
+        1,
+        (
+            "ALTER TABLE jobs ADD COLUMN progress_detail TEXT",
+            "ALTER TABLE jobs ADD COLUMN asr_model TEXT",
+        ),
+    ),
+    (
+        2,
+        (
+            "ALTER TABLE jobs ADD COLUMN upload_path TEXT",
+            """CREATE TABLE IF NOT EXISTS job_chunks (
+                job_id      TEXT    NOT NULL,
+                idx         INTEGER NOT NULL,
+                start_time  INTEGER NOT NULL,
+                duration    INTEGER NOT NULL,
+                status      TEXT    NOT NULL DEFAULT 'pending',
+                text        TEXT,
+                attempts    INTEGER NOT NULL DEFAULT 0,
+                error       TEXT,
+                updated_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (job_id, idx),
+                FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE
+            )""",
+            "CREATE INDEX IF NOT EXISTS idx_job_chunks_job ON job_chunks(job_id)",
+        ),
+    ),
+]
 
 
 class Database:
@@ -55,23 +92,37 @@ class Database:
 
     async def connect(self) -> None:
         """Open the connection and create tables if needed."""
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = await aiosqlite.connect(self.db_path)
         self._conn.row_factory = aiosqlite.Row
         await self._conn.execute("PRAGMA journal_mode=WAL;")
         await self._conn.execute("PRAGMA foreign_keys=ON;")
         await self._conn.executescript(SCHEMA)
+        await self._run_migrations()
         await self._conn.commit()
-        await self._migrate()
         logger.info("Database connected: %s", self.db_path)
 
-    async def _migrate(self) -> None:
-        """Apply any schema additions that CREATE TABLE IF NOT EXISTS won't cover."""
-        try:
-            await self._conn.execute("ALTER TABLE jobs ADD COLUMN progress_detail TEXT")
-            await self._conn.commit()
-            logger.info("Migration: added progress_detail column to jobs.")
-        except Exception:
-            pass  # Column already exists
+    async def _run_migrations(self) -> None:
+        async with self.conn.execute(
+            "SELECT version FROM schema_migrations ORDER BY version"
+        ) as cur:
+            applied_rows = await cur.fetchall()
+        applied = {row["version"] for row in applied_rows}
+
+        for version, statements in MIGRATIONS:
+            if version in applied:
+                continue
+            logger.info("Applying DB migration %s", version)
+            for statement in statements:
+                try:
+                    await self.conn.execute(statement)
+                except aiosqlite.OperationalError as exc:
+                    if "duplicate column name" in str(exc).lower():
+                        continue
+                    raise
+            await self.conn.execute(
+                "INSERT INTO schema_migrations (version) VALUES (?)", (version,)
+            )
 
     async def close(self) -> None:
         if self._conn:

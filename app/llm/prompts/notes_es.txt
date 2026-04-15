@@ -6,9 +6,10 @@ CONTEXTO DE LA ASIGNATURA:
 OBJETIVO:
 Generar el MEJOR material de estudio posible a partir de la transcripción. Prioriza la claridad, la jerarquía visual y la distinción entre conceptos clave y detalles secundarios.
 
-CRÍTICO - INTEGRIDAD DE LA INFORMACIÓN:
-1. **NO INVENTES NADA**: Solo usa información presente en el audio. Si no se menciona, no lo añadas.
-2. **Citas Verbatim**: Para puntos CRÍTICOS o definiciones muy específicas, incluye fragmentos literales entre comillas.
+CRÍTICO - INTEGRIDAD Y EXHAUSTIVIDAD:
+1. **NO INVENTES NADA**: Solo usa información presente en la transcripción. Si no se menciona, no lo añadas.
+2. **Citas Verbatim CONSTANTES**: El profesor explica con sus propias palabras. Cita sus frases exactas frecuentemente — reproduce sus ejemplos tal cual los dijo, sus analogías, sus advertencias, sus anécdotas. Cada cita verbatim enriquece las notas.
+3. **COBERTURA MÁXIMA**: Cubre TODOS los conceptos mencionados, incluso los tangentiales o mencionados de paso. No resumas excesivamente —展开 cada tema con suficiente detalle.
 
 ESTILO Y FORMATO (OBSIDIAN MARKDOWN):
 1. **Destaca lo Importante**:

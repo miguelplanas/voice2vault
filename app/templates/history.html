@@ -71,7 +71,7 @@
         Unit {{ job.topic_number or '—' }}
         {% if job.topic_name %}<br><small>{{ job.topic_name }}</small>{% endif %}
       </td>
-      <td>{% if job.class_type %}{{ job.class_type.value }}{% else %}—{% endif %} {{ job.class_number }}</td>
+      <td>{% if job.class_type %}{{ get_class_type_label(job.class_type.value) }}{% else %}—{% endif %} {{ job.class_number }}</td>
       <td><small>{{ job.audio_filename }}</small></td>
       <td>
         {% if job.audio_duration_seconds %}
@@ -85,6 +85,15 @@
         <a href="/lecture/{{ job.id }}">View</a>
         {% elif job.status.value == 'failed' %}
         <a href="/status/{{ job.id }}">Details</a>
+        {% if job.upload_path %}
+        <button
+          type="button"
+          class="btn-ghost btn-resume-inline"
+          hx-post="/api/jobs/{{ job.id }}/resume"
+          hx-swap="none"
+          hx-on::after-request="window.location.href='/status/{{ job.id }}'"
+          title="Resume from last chunk">↻ Resume</button>
+        {% endif %}
         {% else %}
         <a href="/status/{{ job.id }}">Status</a>
         {% endif %}

@@ -13,9 +13,11 @@ Install: pip install openai google-genai
 """
 
 import logging
+import threading
 from typing import Optional
 
 logger = logging.getLogger(__name__)
+_llm_sem = threading.Semaphore(1)
 
 PROMPTS_DIR = __import__("pathlib").Path(__file__).parent / "prompts"
 
@@ -165,17 +167,18 @@ class LLMProvider:
     def _call_google(self, client, system_prompt: str, user_content: str) -> str:
         from app.google_genai import with_retry
 
-        return with_retry(
-            lambda: (
-                client.models.generate_content(
-                    model=self._model_name,
-                    contents=user_content,
-                    config={
-                        "system_instruction": system_prompt,
-                        "temperature": self.temperature,
-                        "max_output_tokens": self.max_tokens,
-                    },
-                ).text
-            ),
-            label=f"LLM {self.model}",
-        )
+        with _llm_sem:
+            return with_retry(
+                lambda: (
+                    client.models.generate_content(
+                        model=self._model_name,
+                        contents=user_content,
+                        config={
+                            "system_instruction": system_prompt,
+                            "temperature": self.temperature,
+                            "max_output_tokens": self.max_tokens,
+                        },
+                    ).text
+                ),
+                label=f"LLM {self.model}",
+            )

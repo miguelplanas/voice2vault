@@ -9,20 +9,23 @@ from fastapi import (
     APIRouter,
     BackgroundTasks,
     Depends,
+    File,
     Form,
     HTTPException,
     Request,
     UploadFile,
-    File,
 )
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
-from app.config import CLASS_TYPES, settings
+from pathlib import Path
+
+from app.config import CLASS_TYPES, Settings
 from app.db.repository import Repository
 from app.ingest.file_handler import FileHandler
 from app.ingest.pdf_handler import extract_pdf_text
-from app.models import ClassType, JobResponse, get_class_type_label
+from app.models import ClassType, JobResponse, JobStatus, get_class_type_label
+from app.tasks.control_registry import ControlRegistry
 from app.tasks.transcription_job import run_transcription
 
 router = APIRouter()
@@ -33,11 +36,14 @@ def get_repo(request: Request) -> Repository:
     return request.app.state.repo
 
 
-def get_file_handler() -> FileHandler:
+def get_runtime_settings(request: Request) -> Settings:
+    return request.app.state.settings
+
+
+def get_file_handler(
+    settings: Settings = Depends(get_runtime_settings),
+) -> FileHandler:
     return FileHandler(max_size_mb=settings.max_upload_size_mb)
-
-
-# ── Pages ──────────────────────────────────────────────────────────────────
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -71,9 +77,6 @@ async def status_page(
     )
 
 
-# ── API ────────────────────────────────────────────────────────────────────
-
-
 @router.post("/api/transcribe")
 async def submit_transcription(
     background_tasks: BackgroundTasks,
@@ -85,24 +88,22 @@ async def submit_transcription(
     class_number: int = Form(...),
     slides: Optional[UploadFile] = File(None),
     repo: Repository = Depends(get_repo),
+    settings: Settings = Depends(get_runtime_settings),
     file_handler: FileHandler = Depends(get_file_handler),
 ):
     """Accept an audio upload (+ optional PDF slides) and queue a transcription job."""
-    # Validate taxonomy
     subject = await repo.get_subject(subject_id)
     if subject is None:
         raise HTTPException(status_code=400, detail="Subject not found.")
     topic = await repo.get_topic(topic_id)
-    if topic is None:
-        raise HTTPException(status_code=400, detail="Topic not found.")
+    if topic is None or topic.subject_id != subject_id:
+        raise HTTPException(status_code=400, detail="Topic not found for subject.")
 
-    # Save audio upload
     try:
         audio_path = await file_handler.save_upload(audio)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
-    # Extract PDF text if slides provided
     pdf_text: Optional[str] = None
     if slides and slides.filename:
         import tempfile
@@ -117,31 +118,31 @@ async def submit_transcription(
             tmp.write(content)
             tmp.flush()
             pdf_text = extract_pdf_text(tmp.name)
-        except Exception as e:
-            raise HTTPException(status_code=400, detail=f"Could not read PDF: {e}")
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Could not read PDF: {exc}")
         finally:
             tmp.close()
             _Path(tmp.name).unlink(missing_ok=True)
 
-    # Create job record
     job_id = str(uuid.uuid4())
+    job_settings = settings.copy_for_job()
     await repo.create_job(
         job_id=job_id,
         subject_id=subject_id,
         topic_id=topic_id,
         class_type=class_type,
         class_number=class_number,
-        audio_filename=audio.filename,
-        asr_provider=settings.asr_provider,
-        llm_model=settings.llm_model,
+        audio_filename=audio.filename or audio_path.name,
+        asr_provider=job_settings.asr_provider,
+        asr_model=job_settings.selected_asr_model(),
+        llm_model=job_settings.llm_model,
     )
 
-    # Queue background task
     background_tasks.add_task(
         run_transcription,
         job_id=job_id,
         audio_path=audio_path,
-        original_filename=audio.filename,
+        original_filename=audio.filename or audio_path.name,
         subject_id=subject_id,
         subject_name=subject.name,
         subject_slug=subject.slug,
@@ -151,6 +152,7 @@ async def submit_transcription(
         class_type=class_type,
         class_number=class_number,
         repo=repo,
+        job_settings=job_settings,
         pdf_text=pdf_text,
     )
 
@@ -165,20 +167,19 @@ async def get_job_status(job_id: str, repo: Repository = Depends(get_repo)):
     return job
 
 
-# ── SSE progress stream ────────────────────────────────────────────────────
-
-
 @router.get("/api/events/{job_id}")
 async def job_events(job_id: str, repo: Repository = Depends(get_repo)):
     """Server-Sent Events stream — sends job status updates until terminal state."""
     import asyncio
+    import json
+
     from fastapi.responses import StreamingResponse
 
-    TERMINAL = {"completed", "failed"}
+    terminal = {"completed", "failed"}
 
     async def event_stream():
         seen_status = (None, None)
-        for _ in range(600):  # max ~10 minutes of polling
+        for _ in range(600):
             job = await repo.get_job(job_id)
             if job is None:
                 yield 'data: {"error": "job not found"}\n\n'
@@ -186,8 +187,6 @@ async def job_events(job_id: str, repo: Repository = Depends(get_repo)):
             current_sig = (job.status.value, job.progress_detail)
             if current_sig != seen_status:
                 seen_status = current_sig
-                import json
-
                 payload = json.dumps(
                     {
                         "status": job.status.value,
@@ -196,14 +195,155 @@ async def job_events(job_id: str, repo: Repository = Depends(get_repo)):
                     }
                 )
                 yield f"data: {payload}\n\n"
-            if job.status.value in TERMINAL:
+            if job.status.value in terminal:
                 return
             await asyncio.sleep(1)
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
 
 
-# ── Taxonomy API ───────────────────────────────────────────────────────────
+_ACTIVE_STATUSES = {"queued", "ingesting", "transcribing", "generating", "saving"}
+
+
+@router.post("/api/jobs/{job_id}/cancel")
+async def cancel_job(job_id: str, repo: Repository = Depends(get_repo)):
+    """Signal the running background task to stop after the current chunk."""
+    job = await repo.get_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if job.status.value not in _ACTIVE_STATUSES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot cancel a job in status '{job.status.value}'.",
+        )
+    ControlRegistry.get(job_id).cancel()
+    return {"job_id": job_id, "signal": "cancel"}
+
+
+@router.post("/api/jobs/{job_id}/pause")
+async def pause_job(job_id: str, repo: Repository = Depends(get_repo)):
+    """Signal the running background task to pause after the current chunk."""
+    job = await repo.get_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if job.status.value not in _ACTIVE_STATUSES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot pause a job in status '{job.status.value}'.",
+        )
+    ControlRegistry.get(job_id).pause()
+    return {"job_id": job_id, "signal": "pause"}
+
+
+@router.post("/api/jobs/{job_id}/unpause")
+async def unpause_job(job_id: str, repo: Repository = Depends(get_repo)):
+    """Clear the pause flag (no-op if the job already stopped)."""
+    ControlRegistry.get(job_id).unpause()
+    return {"job_id": job_id, "signal": "unpause"}
+
+
+@router.get("/api/jobs/{job_id}/chunks", response_class=HTMLResponse)
+async def job_chunks_partial(
+    request: Request,
+    job_id: str,
+    repo: Repository = Depends(get_repo),
+):
+    """HTMX partial: timeline of per-chunk progress + rolling verbatim."""
+    job = await repo.get_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    chunks = await repo.list_chunks(job_id)
+    total_duration = sum(c.duration for c in chunks) if chunks else (
+        job.audio_duration_seconds or 0
+    )
+    done = sum(1 for c in chunks if c.status.value == "completed")
+    all_text = " ".join(c.text or "" for c in chunks if c.text)
+    word_count = len(all_text.split()) if all_text.strip() else 0
+    return templates.TemplateResponse(
+        request,
+        "partials/chunk_timeline.html",
+        {
+            "job": job,
+            "chunks": chunks,
+            "total_duration": total_duration,
+            "done_count": done,
+            "total_count": len(chunks),
+            "word_count": word_count,
+        },
+    )
+
+
+@router.post("/api/jobs/{job_id}/resume")
+async def resume_job(
+    background_tasks: BackgroundTasks,
+    job_id: str,
+    repo: Repository = Depends(get_repo),
+    settings: Settings = Depends(get_runtime_settings),
+):
+    """Resume a FAILED job by re-queuing the background task.
+
+    The audio file is re-read from the upload path stored in the DB; any
+    chunk already marked COMPLETED is skipped — only the ones that failed
+    or never ran are re-transcribed.
+    """
+    job = await repo.get_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if job.status not in {JobStatus.FAILED, JobStatus.PAUSED}:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot resume job in status {job.status.value}",
+        )
+    if not job.upload_path:
+        raise HTTPException(
+            status_code=400,
+            detail="Original audio path is unknown — please re-upload from scratch.",
+        )
+    audio_path = Path(job.upload_path)
+    if not audio_path.exists():
+        raise HTTPException(
+            status_code=400,
+            detail="Original audio file was cleaned up — please re-upload.",
+        )
+
+    subject = await repo.get_subject(job.__dict__.get("subject_id") or 0) if False else None
+    # get_job doesn't expose subject_id/topic_id directly — re-query the row.
+    async with repo.db.conn.execute(
+        "SELECT subject_id, topic_id FROM jobs WHERE id = ?", (job_id,)
+    ) as cur:
+        row = await cur.fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Job row missing")
+    subject_id = row["subject_id"]
+    topic_id = row["topic_id"]
+    subject = await repo.get_subject(subject_id)
+    topic = await repo.get_topic(topic_id)
+    if subject is None or topic is None:
+        raise HTTPException(status_code=400, detail="Subject/topic missing for this job.")
+
+    # Flip failed/processing chunks back to pending, then re-enter the pipeline.
+    await repo.reset_failed_chunks(job_id)
+    await repo.update_job_status(job_id, JobStatus.INGESTING)
+
+    job_settings = settings.copy_for_job()
+    background_tasks.add_task(
+        run_transcription,
+        job_id=job_id,
+        audio_path=audio_path,
+        original_filename=job.audio_filename or audio_path.name,
+        subject_id=subject_id,
+        subject_name=subject.name,
+        subject_slug=subject.slug,
+        topic_id=topic_id,
+        topic_number=topic.number,
+        topic_name=topic.name,
+        class_type=job.class_type,
+        class_number=job.class_number,
+        repo=repo,
+        job_settings=job_settings,
+        pdf_text=None,
+    )
+    return {"job_id": job_id, "status": "resumed"}
 
 
 @router.get("/api/taxonomy/subjects")
@@ -220,8 +360,8 @@ async def create_subject(
     clean_slug = re.sub(r"[^\w-]", "", slug.lower().replace(" ", "-"))
     try:
         return await repo.create_subject(name=name, slug=clean_slug)
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.delete("/api/taxonomy/subjects/{subject_id}")
