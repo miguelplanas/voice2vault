@@ -30,6 +30,7 @@ def _row_to_job(row: aiosqlite.Row) -> JobResponse:
         asr_provider=d.get("asr_provider"),
         llm_model=d.get("llm_model"),
         error_message=d.get("error_message"),
+        progress_detail=d.get("progress_detail"),
         verbatim_path=d.get("verbatim_path"),
         notes_path=d.get("notes_path"),
         created_at=d.get("created_at"),
@@ -148,6 +149,13 @@ class Repository:
             """UPDATE jobs SET status = ?, error_message = ?, completed_at = ?
                WHERE id = ?""",
             (status.value, error_message, completed_at, job_id),
+        )
+        await self.db.conn.commit()
+
+    async def update_job_progress(self, job_id: str, detail: str) -> None:
+        await self.db.conn.execute(
+            "UPDATE jobs SET progress_detail = ? WHERE id = ?",
+            (detail, job_id),
         )
         await self.db.conn.commit()
 

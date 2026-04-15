@@ -8,8 +8,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
+from app.config import CLASS_TYPES, normalize_path
 from app.db.repository import Repository
-from app.models import ClassType, JobStatus
+from app.models import ClassType, JobStatus, get_class_type_label
 
 router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
@@ -24,38 +25,45 @@ async def history_page(
     request: Request,
     subject_id: Optional[int] = None,
     topic_id: Optional[int] = None,
-    class_type: Optional[ClassType] = None,
+    class_type: Optional[str] = None,
     status: Optional[JobStatus] = None,
     page: int = 1,
     repo: Repository = Depends(get_repo),
 ):
+    class_type_filter: Optional[ClassType] = (
+        ClassType(class_type) if class_type else None
+    )
     limit = 20
     offset = (page - 1) * limit
 
     jobs = await repo.list_jobs(
         subject_id=subject_id,
         topic_id=topic_id,
-        class_type=class_type,
+        class_type=class_type_filter,
         status=status,
         limit=limit,
         offset=offset,
     )
     subjects = await repo.get_subjects()
 
-    return templates.TemplateResponse(request, "history.html", {
-        "jobs": jobs,
-        "subjects": subjects,
-        "class_types": list(ClassType),
-        "job_statuses": list(JobStatus),
-        "filters": {
-            "subject_id": subject_id,
-            "topic_id": topic_id,
-            "class_type": class_type,
-            "status": status,
+    return templates.TemplateResponse(
+        request,
+        "history.html",
+        {
+            "jobs": jobs,
+            "subjects": subjects,
+            "class_types": CLASS_TYPES,
+            "job_statuses": list(JobStatus),
+            "filters": {
+                "subject_id": subject_id,
+                "topic_id": topic_id,
+                "class_type": class_type,
+                "status": status,
+            },
+            "page": page,
+            "has_more": len(jobs) == limit,
         },
-        "page": page,
-        "has_more": len(jobs) == limit,
-    })
+    )
 
 
 @router.get("/lecture/{job_id}", response_class=HTMLResponse)
@@ -72,21 +80,33 @@ async def lecture_detail(
     notes_content = None
     verbatim_content = None
 
+    def _read_stored_path(stored: str) -> str | None:
+        """Resolve a DB-stored path (may be a legacy Windows/relative path)."""
+        p = normalize_path(stored)
+        if not p.exists() and not p.is_absolute():
+            # Legacy relative path: try resolving from the server CWD
+            candidate = Path.cwd() / p
+            if candidate.exists():
+                p = candidate
+        if p.exists():
+            return p.read_text(encoding="utf-8")
+        return None
+
     if job.notes_path:
-        from pathlib import Path
-        notes_file = Path(job.notes_path)
-        if notes_file.exists():
-            notes_content = notes_file.read_text(encoding="utf-8")
+        notes_content = _read_stored_path(job.notes_path)
 
     if job.verbatim_path:
-        from pathlib import Path
-        verbatim_file = Path(job.verbatim_path)
-        if verbatim_file.exists():
-            verbatim_content = verbatim_file.read_text(encoding="utf-8")
+        verbatim_content = _read_stored_path(job.verbatim_path)
 
-    return templates.TemplateResponse(request, "lecture.html", {
-        "job": job,
-        "notes_content": notes_content,
-        "verbatim_content": verbatim_content,
-        "active_tab": tab,
-    })
+    return templates.TemplateResponse(
+        request,
+        "lecture.html",
+        {
+            "job": job,
+            "notes_content": notes_content,
+            "verbatim_content": verbatim_content,
+            "active_tab": tab,
+            "class_types": CLASS_TYPES,
+            "get_class_type_label": get_class_type_label,
+        },
+    )

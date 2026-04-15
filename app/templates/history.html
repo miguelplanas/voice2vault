@@ -25,7 +25,7 @@
         <select name="class_type">
           <option value="">All types</option>
           {% for ct in class_types %}
-          <option value="{{ ct.value }}" {% if filters.class_type == ct %}selected{% endif %}>{{ ct.value|capitalize }}</option>
+          <option value="{{ ct.id }}" {% if filters.class_type == ct.id %}selected{% endif %}>{{ ct.label }}</option>
           {% endfor %}
         </select>
       </label>
@@ -71,7 +71,7 @@
         Unit {{ job.topic_number or '—' }}
         {% if job.topic_name %}<br><small>{{ job.topic_name }}</small>{% endif %}
       </td>
-      <td>{{ job.class_type.value|capitalize if job.class_type else '—' }} {{ job.class_number }}</td>
+      <td>{% if job.class_type %}{{ job.class_type.value }}{% else %}—{% endif %} {{ job.class_number }}</td>
       <td><small>{{ job.audio_filename }}</small></td>
       <td>
         {% if job.audio_duration_seconds %}

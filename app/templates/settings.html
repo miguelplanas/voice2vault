@@ -5,128 +5,207 @@
 {% block content %}
 <div class="page-header">
   <h1>Settings</h1>
-  <p>Configure your vault, transcription engine, and API keys.</p>
+  <p>Configure your vault, transcription engine, and AI keys.</p>
 </div>
 
 {% if request.query_params.get('saved') %}
-<div class="flash flash-success">Settings saved. Restart the app to apply changes.</div>
+<div class="flash flash-success">
+  <svg width="15" height="15" viewBox="0 0 15 15" fill="none" style="flex-shrink:0">
+    <path
+      d="M7.5 1a6.5 6.5 0 1 0 0 13A6.5 6.5 0 0 0 7.5 1zm3.03 4.72a.5.5 0 0 1 0 .707l-3.75 3.75a.5.5 0 0 1-.707 0l-1.75-1.75a.5.5 0 1 1 .707-.707l1.396 1.396 3.397-3.396a.5.5 0 0 1 .707 0z"
+      fill="currentColor" />
+  </svg>
+  Settings saved and applied.
+</div>
 {% endif %}
 
 <form method="post" action="/api/settings">
-  <div class="settings-grid">
 
-    <!-- Panel 1: Vault -->
-    <div class="card-section" style="margin-bottom:0">
-      <h3>Obsidian Vault</h3>
+  <!-- 01 · Vault ─────────────────────────────────────────────────────────── -->
+  <div class="settings-section">
+    <div class="settings-section-hd">
+      <span class="settings-section-num">01</span>
+      <div>
+        <h3>Obsidian Vault</h3>
+        <p class="settings-section-desc">Where generated notes will be written.</p>
+      </div>
+    </div>
+    <div class="settings-section-body">
       <label>Vault Path
         <span class="hint">Absolute path to your vault folder</span>
-        <input type="text" name="obsidian_vault_path"
-               value="{{ env.get('V2V_OBSIDIAN_VAULT_PATH', '') }}"
-               placeholder="/path/to/ObsidianVault" required />
+        <input type="text" name="obsidian_vault_path" value="{{ env.get('V2V_OBSIDIAN_VAULT_PATH', '') }}"
+          placeholder="/path/to/ObsidianVault" required />
       </label>
     </div>
-
-    <!-- Panel 2: ASR -->
-    <div class="card-section" style="margin-bottom:0">
-      <h3>Speech-to-Text</h3>
-      <label>Provider
-        <select name="asr_provider">
-          <option value="whisper" {% if env.get('V2V_ASR_PROVIDER','whisper') == 'whisper' %}selected{% endif %}>faster-whisper (local)</option>
-          <option value="gemini"  {% if env.get('V2V_ASR_PROVIDER') == 'gemini' %}selected{% endif %}>Google Gemini (cloud)</option>
-        </select>
-      </label>
-      <label>Whisper Model
-        <span class="hint">Larger = more accurate, more RAM</span>
-        <select name="whisper_model_size">
-          {% for size in ['tiny', 'base', 'small', 'medium', 'large-v3'] %}
-          <option value="{{ size }}" {% if env.get('V2V_WHISPER_MODEL_SIZE', 'base') == size %}selected{% endif %}>
-            {{ size }}{% if size == 'base' %} — recommended{% endif %}
-          </option>
-          {% endfor %}
-        </select>
-      </label>
-    </div>
-
-    <!-- Panel 3: LLM -->
-    <div class="card-section" style="margin-bottom:0">
-      <h3>Note Generation</h3>
-      <label>Model
-        <span class="hint"><code>provider:model</code> — e.g. <code>openai:gpt-4o-mini</code>, <code>groq:llama-3.3-70b</code>, <code>google:gemini-2.5-flash</code></span>
-        <input type="text" name="llm_model"
-               value="{{ env.get('V2V_LLM_MODEL', 'openai:gpt-4o-mini') }}"
-               placeholder="openai:gpt-4o-mini" />
-      </label>
-      <label>Output Language
-        <select name="language">
-          <option value="es" {% if env.get('V2V_LANGUAGE','es') == 'es' %}selected{% endif %}>Spanish</option>
-          <option value="en" {% if env.get('V2V_LANGUAGE') == 'en' %}selected{% endif %}>English</option>
-        </select>
-      </label>
-    </div>
-
-    <!-- Panel 4: API Keys -->
-    <div class="card-section" style="margin-bottom:0">
-      <h3>API Keys</h3>
-      <label>OpenAI
-        <input type="password" name="openai_api_key"
-               value="{{ env.get('V2V_OPENAI_API_KEY', '') }}"
-               placeholder="sk-…" autocomplete="off" />
-      </label>
-      {# <label>Anthropic
-        <input type="password" name="anthropic_api_key"
-               value="{{ env.get('V2V_ANTHROPIC_API_KEY', '') }}"
-               placeholder="sk-ant-…" autocomplete="off" />
-      </label> #}
-      <label>Google AI Studio <span class="hint" style="display:inline">(Gemini ASR + LLM)</span>
-        <input type="password" name="google_api_key"
-               value="{{ env.get('V2V_GOOGLE_API_KEY', '') }}"
-               placeholder="AIza…" autocomplete="off" />
-      </label>
-      <label>Groq
-        <input type="password" name="groq_api_key"
-               value="{{ env.get('V2V_GROQ_API_KEY', '') }}"
-               placeholder="gsk_…" autocomplete="off" />
-      </label>
-      {# <label>OpenRouter
-        <input type="password" name="openrouter_api_key"
-               value="{{ env.get('V2V_OPENROUTER_API_KEY', '') }}"
-               placeholder="sk-or-…" autocomplete="off" />
-      </label>
-      <label>Mistral
-        <input type="password" name="mistral_api_key"
-               value="{{ env.get('V2V_MISTRAL_API_KEY', '') }}"
-               placeholder="…" autocomplete="off" />
-      </label> #}
-    </div>
-
   </div>
 
-  <button type="submit">Save Settings</button>
+  <!-- 02 · Speech-to-Text ────────────────────────────────────────────────── -->
+  <div class="settings-section">
+    <div class="settings-section-hd">
+      <span class="settings-section-num">02</span>
+      <div>
+        <h3>Speech-to-Text</h3>
+        <p class="settings-section-desc">How audio recordings are transcribed.</p>
+      </div>
+    </div>
+    <div class="settings-section-body">
+
+      <div class="provider-tiles" role="radiogroup" aria-label="ASR Provider">
+        {% for spec in asr_engines.values() %}
+        <label class="provider-tile">
+          <input type="radio" name="asr_provider" value="{{ spec.provider }}" {% if
+            env.get('V2V_ASR_PROVIDER', 'whisper' )==spec.provider %}checked{% endif %} onchange="updateAsrPanel()" />
+          <span class="provider-tile-inner">
+            <span class="provider-tile-name">{{ spec.display_name }}</span>
+          </span>
+        </label>
+        {% endfor %}
+      </div>
+
+      {# Per-engine model selects — shown/hidden by provider #}
+      {% for spec in asr_engines.values() %}
+      {% set current_model = env.get(spec.env_var, spec.default_model) %}
+      <div class="asr-model-row" data-provider="{{ spec.provider }}" style="display:none">
+        <label>Model
+          <select name="{{ spec.form_field }}">
+            {% for m in spec.models %}
+            <option value="{{ m.id }}" {% if current_model==m.id %}selected{% endif %}>{{ m.label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+      {% endfor %}
+
+      {# Whisper hardware — only visible when provider = whisper #}
+      <div class="asr-model-row" data-provider="whisper" style="display:none">
+        <div class="grid-2" style="margin-top:1.1rem">
+          <label style="margin-top:0">Device
+            <select name="whisper_device">
+              {% for val, label in whisper_devices %}
+              <option value="{{ val }}" {% if env.get('V2V_WHISPER_DEVICE', whisper_devices[0][0])==val %}selected{%
+                endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label style="margin-top:0">Compute Type
+            <select name="whisper_compute_type">
+              {% for val, label in whisper_compute_types %}
+              <option value="{{ val }}" {% if env.get('V2V_WHISPER_COMPUTE_TYPE', whisper_compute_types[0][0])==val
+                %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- 03 · Note Generation ────────────────────────────────────────────────── -->
+  <div class="settings-section">
+    <div class="settings-section-hd">
+      <span class="settings-section-num">03</span>
+      <div>
+        <h3>Note Generation</h3>
+        <p class="settings-section-desc">Model and language for Obsidian study notes.</p>
+      </div>
+    </div>
+    <div class="settings-section-body">
+      <div class="grid-2">
+        <label style="margin-top:0">LLM Model
+          <select name="llm_model">
+            {% set current_llm = env.get('V2V_LLM_MODEL', llm_models[0].id) %}
+            {% for m in llm_models %}
+            <option value="{{ m.id }}" {% if current_llm==m.id %}selected{% endif %}>{{ m.label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label style="margin-top:0">Output Language
+          <select name="language">
+            <option value="es" {% if env.get('V2V_LANGUAGE','es')=='es' %}selected{% endif %}>Spanish</option>
+            <option value="en" {% if env.get('V2V_LANGUAGE')=='en' %}selected{% endif %}>English</option>
+          </select>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- 04 · API Keys ──────────────────────────────────────────────────────── -->
+  <div class="settings-section">
+    <div class="settings-section-hd">
+      <span class="settings-section-num">04</span>
+      <div>
+        <h3>API Keys</h3>
+        <p class="settings-section-desc">Stored in <code>.env</code>. Leave blank to keep existing values.</p>
+      </div>
+    </div>
+    <div class="settings-section-body">
+
+      <label style="margin-top:0">Google Backend
+        <span class="hint">Used for LLM note generation — separate from Gemini ASR</span>
+        <select name="google_backend" id="google-backend-select" onchange="updateGooglePanel()">
+          <option value="aistudio" {% if env.get('V2V_GOOGLE_BACKEND', 'aistudio' )=='aistudio' %}selected{% endif %}>AI
+            Studio (API Key)</option>
+          <option value="vertex" {% if env.get('V2V_GOOGLE_BACKEND')=='vertex' %}selected{% endif %}>Vertex AI (GCP)
+          </option>
+        </select>
+      </label>
+
+      <div id="google-aistudio-fields">
+        <label>Google API Key
+          <input type="password" name="google_api_key" value="{{ env.get('V2V_GOOGLE_API_KEY', '') }}"
+            placeholder="AIza…" autocomplete="off" />
+        </label>
+      </div>
+
+      <div id="google-vertex-fields" style="display:none">
+        <div class="grid-2">
+          <label>GCP Project ID
+            <input type="text" name="google_project" value="{{ env.get('V2V_GOOGLE_PROJECT', '') }}"
+              placeholder="my-project-id" />
+          </label>
+          <label>GCP Region
+            <input type="text" name="google_location" value="{{ env.get('V2V_GOOGLE_LOCATION', 'us-central1') }}"
+              placeholder="us-central1" />
+          </label>
+        </div>
+        <label>Service Account JSON <span class="hint">Optional — path to .json file</span>
+          <input type="text" name="google_service_account_json"
+            value="{{ env.get('V2V_GOOGLE_SERVICE_ACCOUNT_JSON', '') }}" placeholder="/path/to/service-account.json" />
+        </label>
+      </div>
+
+      <label>Groq API Key
+        <input type="password" name="groq_api_key" value="{{ env.get('V2V_GROQ_API_KEY', '') }}" placeholder="gsk_…"
+          autocomplete="off" />
+      </label>
+
+    </div>
+  </div>
+
+  <div class="settings-save-row">
+    <button type="submit">Save Settings</button>
+  </div>
+
 </form>
 
 <hr />
 
-<!-- Subjects & Units -->
+<!-- Subjects & Units ───────────────────────────────────────────────────────── -->
 <div class="page-header mt-lg">
   <h2>Subjects & Units</h2>
-  <p>Organize your subjects and their units for vault routing.</p>
+  <p>Organize subjects and their units for vault routing.</p>
 </div>
 
-<div id="subjects-list"
-     hx-get="/settings/subjects"
-     hx-trigger="load"
-     hx-swap="innerHTML">
+<div id="subjects-list" hx-get="/settings/subjects" hx-trigger="load" hx-swap="innerHTML">
   <p class="muted">Loading…</p>
 </div>
 
 <details id="add-subject-details">
   <summary>Add Subject</summary>
-  <form id="add-subject-form"
-        hx-post="/settings/subjects"
-        hx-target="#subjects-list"
-        hx-swap="innerHTML"
-        hx-on::after-request="this.reset(); document.getElementById('add-subject-details').removeAttribute('open')"
-        style="margin-top: 1rem">
+  <form id="add-subject-form" hx-post="/settings/subjects" hx-target="#subjects-list" hx-swap="innerHTML"
+    hx-on::after-request="this.reset(); document.getElementById('add-subject-details').removeAttribute('open')"
+    style="margin-top: 1rem">
     <div class="grid-2">
       <div>
         <label style="margin-top:0">Name
@@ -145,12 +224,28 @@
 </details>
 
 <script>
-  document.getElementById('subject-name')?.addEventListener('input', function() {
-    const sl = document.getElementById('subject-slug');
+  function updateAsrPanel() {
+    var checked = document.querySelector('input[name="asr_provider"]:checked');
+    var provider = checked ? checked.value : 'whisper';
+    document.querySelectorAll('.asr-model-row').forEach(function (row) {
+      row.style.display = row.dataset.provider === provider ? '' : 'none';
+    });
+  }
+  updateAsrPanel();
+
+  function updateGooglePanel() {
+    var b = document.getElementById('google-backend-select').value;
+    document.getElementById('google-aistudio-fields').style.display = b === 'aistudio' ? '' : 'none';
+    document.getElementById('google-vertex-fields').style.display = b === 'vertex' ? '' : 'none';
+  }
+  updateGooglePanel();
+
+  document.getElementById('subject-name')?.addEventListener('input', function () {
+    var sl = document.getElementById('subject-slug');
     if (sl && !sl.dataset.touched)
       sl.value = this.value.toLowerCase().replace(/\s+/g, '-').replace(/[^\w-]/g, '');
   });
-  document.getElementById('subject-slug')?.addEventListener('input', function() {
+  document.getElementById('subject-slug')?.addEventListener('input', function () {
     this.dataset.touched = '1';
   });
 </script>

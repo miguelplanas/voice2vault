@@ -61,7 +61,17 @@ class Database:
         await self._conn.execute("PRAGMA foreign_keys=ON;")
         await self._conn.executescript(SCHEMA)
         await self._conn.commit()
+        await self._migrate()
         logger.info("Database connected: %s", self.db_path)
+
+    async def _migrate(self) -> None:
+        """Apply any schema additions that CREATE TABLE IF NOT EXISTS won't cover."""
+        try:
+            await self._conn.execute("ALTER TABLE jobs ADD COLUMN progress_detail TEXT")
+            await self._conn.commit()
+            logger.info("Migration: added progress_detail column to jobs.")
+        except Exception:
+            pass  # Column already exists
 
     async def close(self) -> None:
         if self._conn:

@@ -31,8 +31,6 @@ Upload an audio file, select the subject and unit, and Voice2Vault transcribes i
 | PDF extraction | PyMuPDF |
 | Audio chunking | ffmpeg (system dependency) |
 
-> **Why aisuite and not LiteLLM?** LiteLLM suffered a supply-chain attack in March 2026 (v1.82.7–v1.82.8). aisuite is a lightweight, auditable alternative with the same `provider:model` API.
-
 ---
 
 ## Setup

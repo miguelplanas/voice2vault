@@ -4,8 +4,9 @@ Runs as a FastAPI BackgroundTask — updates job status in the DB at each step.
 Pipeline: ingest → ASR → LLM (verbatim cleanup) → LLM (notes) → save → index
 """
 
+import asyncio
 import logging
-import time
+import traceback
 from pathlib import Path
 from typing import Optional
 
@@ -60,6 +61,7 @@ async def run_transcription(
         asr_provider_name = settings.asr_provider
         if asr_provider_name == "whisper":
             from app.asr.whisper_provider import WhisperProvider
+
             asr = WhisperProvider(
                 model_size=settings.whisper_model_size,
                 device=settings.whisper_device,
@@ -67,15 +69,40 @@ async def run_transcription(
             )
         elif asr_provider_name == "gemini":
             from app.asr.gemini_provider import GeminiProvider
-            if not settings.google_api_key:
-                await fail("V2V_GOOGLE_API_KEY is required for Gemini ASR.")
+            from app.google_genai import make_client
+
+            try:
+                google_client = make_client(
+                    backend="aistudio",
+                    api_key=settings.google_api_key,
+                    project=settings.google_project,
+                    location=settings.google_location,
+                    service_account_json=settings.google_service_account_json,
+                )
+            except ValueError as e:
+                await fail(str(e))
                 return
-            asr = GeminiProvider(api_key=settings.google_api_key)
+            asr = GeminiProvider(client=google_client, model=settings.gemini_asr_model)
+            logger.info("Gemini ASR (AI Studio): %s", settings.gemini_asr_model)
+        elif asr_provider_name == "cloud_stt":
+            from app.asr.cloud_stt_provider import CloudSTTProvider
+
+            if not settings.google_project:
+                await fail("V2V_GOOGLE_PROJECT is required for Cloud STT.")
+                return
+            asr = CloudSTTProvider(
+                project=settings.google_project,
+                location=settings.google_location,
+                model=settings.cloud_stt_model,
+                service_account_json=settings.google_service_account_json,
+            )
+            logger.info("Cloud STT model: %s", settings.cloud_stt_model)
         else:
             await fail(f"Unknown ASR provider: {asr_provider_name}")
             return
 
         from app.llm.provider import LLMProvider
+
         llm = LLMProvider(
             model=settings.llm_model,
             provider_keys=settings.get_llm_provider_keys(),
@@ -86,6 +113,10 @@ async def run_transcription(
         # ── 3. Transcribe (ASR) ──────────────────────────────────────────
         await repo.update_job_status(job_id, JobStatus.TRANSCRIBING)
 
+        # Speed heuristic for ETA: Gemini is ~0.3× real-time (fast cloud API),
+        # Whisper on CPU is ~1× real-time.
+        speed_factor = 0.3 if asr_provider_name == "gemini" else 1.0
+
         raw_segments: list[str] = []
         try:
             with processor.chunked(
@@ -93,9 +124,19 @@ async def run_transcription(
                 chunk_duration=settings.chunk_duration,
                 overlap=settings.chunk_overlap,
             ) as segments:
+                total_chunks = len(segments)
                 for i, seg in enumerate(segments, 1):
-                    logger.info("ASR segment %d/%d: %s", i, len(segments), seg.path)
-                    text = asr.transcribe(seg.path, language=settings.language)
+                    remaining_secs = sum(s.duration for s in segments[i - 1 :])
+                    est_min = round((remaining_secs * speed_factor) / 60)
+                    detail = f"ASR chunk {i}/{total_chunks}"
+                    if est_min > 0:
+                        detail += f" · ~{est_min} min remaining"
+                    await repo.update_job_progress(job_id, detail)
+                    logger.info("Job %s — %s", job_id, detail)
+                    loop = asyncio.get_event_loop()
+                    text = await loop.run_in_executor(
+                        None, asr.transcribe, seg.path, settings.language
+                    )
                     raw_segments.append(text)
         except Exception as e:
             await fail(f"ASR failed: {e}")
@@ -105,12 +146,19 @@ async def run_transcription(
 
         # ── 4. LLM — notes generation ────────────────────────────────────
         await repo.update_job_status(job_id, JobStatus.GENERATING)
+        await repo.update_job_progress(
+            job_id, f"Generating notes with {settings.llm_model}…"
+        )
 
         lang = settings.language if settings.language in ("es", "en") else "en"
         if pdf_text:
             prompt_name = f"notes_{lang}_with_slides"
             context = {"subject_name": subject_name, "pdf_context": pdf_text}
-            logger.info("Using slides-enhanced prompt for job %s (%d chars of PDF)", job_id, len(pdf_text))
+            logger.info(
+                "Using slides-enhanced prompt for job %s (%d chars of PDF)",
+                job_id,
+                len(pdf_text),
+            )
         else:
             prompt_name = f"notes_{lang}"
             context = {"subject_name": subject_name}
@@ -125,14 +173,7 @@ async def run_transcription(
             await fail(f"LLM note generation failed: {e}")
             return
 
-        try:
-            verbatim_text = llm.generate(
-                raw_transcript,
-                prompt_name="verbatim",
-            )
-        except Exception as e:
-            logger.warning("Verbatim cleanup failed, using raw ASR output: %s", e)
-            verbatim_text = raw_transcript
+        verbatim_text = raw_transcript
 
         # ── 5. Save to vault ─────────────────────────────────────────────
         await repo.update_job_status(job_id, JobStatus.SAVING)
@@ -202,6 +243,7 @@ async def run_transcription(
         logger.info("Job %s completed successfully.", job_id)
 
     except Exception as e:
+        logger.error("Job %s unexpected error:\n%s", job_id, traceback.format_exc())
         await fail(f"Unexpected error: {e}")
     finally:
         FileHandler.cleanup(audio_path)

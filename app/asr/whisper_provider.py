@@ -19,9 +19,9 @@ class WhisperProvider:
 
     def __init__(
         self,
-        model_size: str = "base",
-        device: str = "cpu",
-        compute_type: str = "int8",
+        model_size: str,
+        device: str,
+        compute_type: str,
     ):
         self.model_size = model_size
         self.device = device

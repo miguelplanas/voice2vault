@@ -5,29 +5,37 @@ Pydantic models for API request/response schemas and internal data structures.
 from datetime import datetime
 from enum import Enum
 from typing import Optional
+
 from pydantic import BaseModel
 
-
-class ClassType(str, Enum):
-    LECTURE = "lecture"
-    LAB = "lab"
-    PRACTICE = "practice"
-    DEMO = "demo"
+from app.config import CLASS_TYPES, ClassTypeSpec
 
 
-CLASS_TYPE_LABELS = {
-    ClassType.LECTURE: "Lecture",
-    ClassType.LAB: "Lab",
-    ClassType.PRACTICE: "Practice",
-    ClassType.DEMO: "Demo",
-}
+def _create_class_type_enum():
+    """Create ClassType enum from config registry."""
+    members = {ct.id: ct.id for ct in CLASS_TYPES}
+    return Enum("ClassType", members, type=str)
 
-CLASS_TYPE_ICONS = {
-    ClassType.LECTURE: "📘",
-    ClassType.LAB: "🧪",
-    ClassType.PRACTICE: "✏️",
-    ClassType.DEMO: "🎬",
-}
+
+ClassType = _create_class_type_enum()
+
+
+CLASS_TYPE_LABELS = {ClassType(ct.id): ct.label for ct in CLASS_TYPES}
+CLASS_TYPE_ICONS = {ClassType(ct.id): ct.icon for ct in CLASS_TYPES}
+
+
+def get_class_type_label(id: str) -> str:
+    for ct in CLASS_TYPES:
+        if ct.id == id:
+            return ct.label
+    return id.capitalize()
+
+
+def get_class_type_icon(id: str) -> str:
+    for ct in CLASS_TYPES:
+        if ct.id == id:
+            return ct.icon
+    return ""
 
 
 class JobStatus(str, Enum):
@@ -42,6 +50,7 @@ class JobStatus(str, Enum):
 
 # ── Request schemas ────────────────────────────────────────────────────────
 
+
 class TranscribeRequest(BaseModel):
     subject_id: int
     topic_id: int
@@ -50,6 +59,7 @@ class TranscribeRequest(BaseModel):
 
 
 # ── Response schemas ───────────────────────────────────────────────────────
+
 
 class JobResponse(BaseModel):
     id: str
@@ -64,6 +74,7 @@ class JobResponse(BaseModel):
     asr_provider: Optional[str] = None
     llm_model: Optional[str] = None
     error_message: Optional[str] = None
+    progress_detail: Optional[str] = None
     verbatim_path: Optional[str] = None
     notes_path: Optional[str] = None
     created_at: Optional[datetime] = None
@@ -87,8 +98,8 @@ class SettingsUpdate(BaseModel):
     obsidian_vault_path: Optional[str] = None
     asr_provider: Optional[str] = None
     whisper_model_size: Optional[str] = None
+    gemini_asr_model: Optional[str] = None
     llm_model: Optional[str] = None
-    openai_api_key: Optional[str] = None
-    anthropic_api_key: Optional[str] = None
     google_api_key: Optional[str] = None
+    groq_api_key: Optional[str] = None
     language: Optional[str] = None

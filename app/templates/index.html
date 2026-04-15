@@ -61,7 +61,7 @@
         <label>Class Type
           <select name="class_type" required>
             {% for ct in class_types %}
-            <option value="{{ ct.value }}">{{ ct.value|capitalize }}</option>
+            <option value="{{ ct.id }}">{{ ct.label }}</option>
             {% endfor %}
           </select>
         </label>
@@ -282,27 +282,51 @@
   }
 
   // ── Submit ───────────────────────────────────────────────────────────
-  document.getElementById('upload-form').addEventListener('submit', async function(e) {
+  document.getElementById('upload-form').addEventListener('submit', function(e) {
     e.preventDefault();
-    const btn = document.getElementById('submit-btn');
-    const bar = document.getElementById('progress-bar');
-    btn.disabled = true; btn.textContent = 'Uploading…';
+    const form = this;
+    const btn  = document.getElementById('submit-btn');
+    const bar  = document.getElementById('progress-bar');
+
+    btn.disabled = true;
+    btn.textContent = 'Uploading…';
+    bar.value = 0;
+    bar.max = 100;
     bar.style.display = 'block';
-    try {
-      const res = await fetch('/api/transcribe', { method: 'POST', body: new FormData(this) });
-      if (!res.ok) {
-        const err = await res.json();
-        alert('Error: ' + (err.detail || 'Upload failed'));
-        btn.disabled = false; btn.textContent = 'Start Transcription';
-        bar.style.display = 'none';
-        return;
+
+    const xhr = new XMLHttpRequest();
+
+    xhr.upload.addEventListener('progress', function(ev) {
+      if (ev.lengthComputable) {
+        const pct = Math.round((ev.loaded / ev.total) * 100);
+        bar.value = pct;
+        btn.textContent = pct < 100 ? `Uploading… ${pct}%` : 'Processing…';
       }
-      window.location.href = `/status/${(await res.json()).job_id}`;
-    } catch (err) {
-      alert('Network error: ' + err.message);
-      btn.disabled = false; btn.textContent = 'Start Transcription';
+    });
+
+    xhr.onload = function() {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        const data = JSON.parse(xhr.responseText);
+        window.location.href = `/status/${data.job_id}`;
+      } else {
+        let msg = 'Upload failed';
+        try { msg = JSON.parse(xhr.responseText).detail || msg; } catch (_) {}
+        alert('Error: ' + msg);
+        btn.disabled = false;
+        btn.textContent = 'Start Transcription';
+        bar.style.display = 'none';
+      }
+    };
+
+    xhr.onerror = function() {
+      alert('Network error. Please try again.');
+      btn.disabled = false;
+      btn.textContent = 'Start Transcription';
       bar.style.display = 'none';
-    }
+    };
+
+    xhr.open('POST', '/api/transcribe');
+    xhr.send(new FormData(form));
   });
 </script>
 {% endblock %}

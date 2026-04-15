@@ -7,11 +7,7 @@
   <h1>Transcription Status</h1>
 </div>
 
-<div id="status-container"
-     hx-get="/api/status/{{ job.id }}"
-     hx-trigger="every 2s"
-     hx-swap="none"
-     hx-on::after-request="updateStatus(event)">
+<div id="status-container">
 
   <div class="card-section">
     <div class="flex-between" style="margin-bottom:1rem">
@@ -20,8 +16,11 @@
           {{ job.subject_name }} — Unit {{ job.topic_number }}{% if job.topic_name %} · {{ job.topic_name }}{% endif %}
         </p>
         <p class="muted" style="font-size:0.825rem">
-          {{ job.class_type.value|capitalize if job.class_type else '' }} {{ job.class_number }}
+          {% if job.class_type %}{{ get_class_type_label(job.class_type.value) }}{% endif %} {{ job.class_number }}
           &nbsp;·&nbsp; <code>{{ job.audio_filename }}</code>
+          {% if job.audio_duration_seconds %}
+          &nbsp;·&nbsp; {{ '%02d'|format(job.audio_duration_seconds // 3600) }}:{{ '%02d'|format((job.audio_duration_seconds % 3600) // 60) }}:{{ '%02d'|format(job.audio_duration_seconds % 60) }}
+          {% endif %}
         </p>
       </div>
       <span class="badge badge-{{ job.status.value }}" id="status-badge">{{ job.status.value }}</span>
@@ -33,14 +32,19 @@
       {% endfor %}
     </div>
 
-    <p id="status-text" style="font-size:0.875rem; color:var(--t-secondary)">
-      <span class="spinner">⟳</span>
-      &nbsp;<span id="status-label">{{ job.status.value }}</span>
+    <p id="status-text" style="font-size:0.875rem; color:var(--t-secondary); display:flex; align-items:center; gap:0.5rem; margin-top:0.75rem">
+      <span class="spinner-ring" id="status-spinner"></span>
+      <span>
+        <span id="status-label">{{ job.status.value }}</span>
+        <span id="progress-detail" style="color:var(--t-muted); margin-left:0.4rem">
+          {%- if job.progress_detail %}{{ job.progress_detail }}{% endif -%}
+        </span>
+      </span>
     </p>
   </div>
 
   <div id="error-box" {% if not job.error_message %}style="display:none"{% endif %}>
-    <div class="flash flash-error"><strong>Error:</strong> {{ job.error_message }}</div>
+    <div class="flash flash-error"><strong>Error:</strong> <span id="error-text">{{ job.error_message or '' }}</span></div>
   </div>
 
   <div id="success-box" {% if job.status.value != 'completed' %}style="display:none"{% endif %}>
@@ -56,9 +60,29 @@
 <script>
   const TERMINAL = ['completed', 'failed'];
   const STEPS = ['queued','ingesting','transcribing','generating','saving','completed'];
+  const STEP_LABELS = {
+    queued:       'Queued',
+    ingesting:    'Preparing audio',
+    transcribing: 'Transcribing audio',
+    generating:   'Generating notes',
+    saving:       'Saving to vault',
+    completed:    'Complete',
+    failed:       'Failed',
+  };
 
-  function applyStatus(status, errorMsg) {
-    document.getElementById('status-label').textContent = status;
+  let es = null;
+
+  function applyStatus(status, errorMsg, progressDetail) {
+    const label = STEP_LABELS[status] || status;
+    document.getElementById('status-label').textContent = label;
+
+    const detailEl = document.getElementById('progress-detail');
+    if (progressDetail && !TERMINAL.includes(status)) {
+      detailEl.textContent = '· ' + progressDetail;
+    } else {
+      detailEl.textContent = '';
+    }
+
     const badge = document.getElementById('status-badge');
     if (badge) { badge.className = 'badge badge-' + status; badge.textContent = status; }
 
@@ -79,21 +103,47 @@
     if (status === 'failed') {
       document.getElementById('error-box').style.display = '';
       document.getElementById('status-text').style.display = 'none';
-      if (errorMsg) document.getElementById('error-box').innerHTML =
-        `<div class="flash flash-error"><strong>Error:</strong> ${errorMsg}</div>`;
+      document.getElementById('status-spinner').style.display = 'none';
+      if (errorMsg) document.getElementById('error-text').textContent = errorMsg;
     }
     if (TERMINAL.includes(status)) {
-      const c = document.getElementById('status-container');
-      c.removeAttribute('hx-trigger');
-      htmx.process(c);
+      if (es) { es.close(); es = null; }
     }
   }
 
-  function updateStatus(event) {
-    const data = JSON.parse(event.detail.xhr.responseText);
-    applyStatus(data.status, data.error_message);
+  function startSSE() {
+    es = new EventSource('/api/events/{{ job.id }}');
+    es.onmessage = function(event) {
+      const data = JSON.parse(event.data);
+      if (data.error && data.error.includes('job not found')) return;
+      applyStatus(data.status, data.error, data.progress_detail);
+    };
+    es.onerror = function() {
+      // SSE connection dropped — fall back to polling every 3s
+      es.close(); es = null;
+      setTimeout(pollFallback, 3000);
+    };
   }
 
-  applyStatus('{{ job.status.value }}', {{ ('`' + job.error_message + '`') if job.error_message else 'null' }});
+  function pollFallback() {
+    fetch('/api/status/{{ job.id }}')
+      .then(r => r.json())
+      .then(data => {
+        applyStatus(data.status, data.error_message, data.progress_detail);
+        if (!TERMINAL.includes(data.status)) setTimeout(pollFallback, 3000);
+      })
+      .catch(() => setTimeout(pollFallback, 5000));
+  }
+
+  // Apply server-rendered initial state, then start SSE unless already terminal
+  applyStatus(
+    '{{ job.status.value }}',
+    {{ ('`' + job.error_message + '`') if job.error_message else 'null' }},
+    {{ ('`' + job.progress_detail + '`') if job.progress_detail else 'null' }}
+  );
+
+  if (!TERMINAL.includes('{{ job.status.value }}')) {
+    startSSE();
+  }
 </script>
 {% endblock %}

@@ -9,3 +9,4 @@ __pycache__
 .agents
 CLAUDE.md
 skills-lock.json
+service_account.json

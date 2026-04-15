@@ -16,6 +16,9 @@ python-dotenv>=1.0.0
 # ── ASR — local (faster-whisper) ──────────────────────────────────────────
 faster-whisper>=1.0.0
 
+# ── ASR — Google Cloud STT (Vertex AI) ───────────────────────────────────
+google-cloud-speech>=2.0.0
+
 # ── LLM — custom wrapper over 3 official SDKs ─────────────────────────────
 # Supports: openai, anthropic, google (AI Studio), groq, ollama, lmstudio,
 # openrouter, mistral, vllm — via "provider:model" string format.

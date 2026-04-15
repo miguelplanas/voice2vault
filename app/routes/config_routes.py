@@ -18,6 +18,7 @@ templates = Jinja2Templates(directory="app/templates")
 def get_repo(request: Request) -> Repository:
     return request.app.state.repo
 
+
 ENV_FILE = Path(".env")
 
 
@@ -41,62 +42,84 @@ def _write_env(env: dict) -> None:
 
 @router.get("/settings", response_class=HTMLResponse)
 async def settings_page(request: Request):
+    from app.config import (
+        ASR_ENGINES,
+        LLM_MODELS,
+        WHISPER_DEVICES,
+        WHISPER_COMPUTE_TYPES,
+    )
+
     env = _read_env()
-    return templates.TemplateResponse(request, "settings.html", {
-        "env": env,
-        "settings": settings,
-    })
+    return templates.TemplateResponse(
+        request,
+        "settings.html",
+        {
+            "env": env,
+            "settings": settings,
+            "asr_engines": ASR_ENGINES,
+            "llm_models": LLM_MODELS,
+            "whisper_devices": WHISPER_DEVICES,
+            "whisper_compute_types": WHISPER_COMPUTE_TYPES,
+        },
+    )
 
 
 @router.post("/api/settings")
-async def update_settings(
-    request: Request,
-    obsidian_vault_path: str = Form(""),
-    asr_provider: str = Form("whisper"),
-    whisper_model_size: str = Form("base"),
-    llm_model: str = Form(""),
-    openai_api_key: str = Form(""),
-    anthropic_api_key: str = Form(""),
-    google_api_key: str = Form(""),
-    groq_api_key: str = Form(""),
-    openrouter_api_key: str = Form(""),
-    mistral_api_key: str = Form(""),
-    language: str = Form("es"),
-):
+async def update_settings(request: Request):
+    from app.config import ASR_ENGINES
+
+    form = await request.form()
     env = _read_env()
 
-    updates = {
-        "V2V_OBSIDIAN_VAULT_PATH": obsidian_vault_path,
-        "V2V_ASR_PROVIDER": asr_provider,
-        "V2V_WHISPER_MODEL_SIZE": whisper_model_size,
-        "V2V_LLM_MODEL": llm_model,
-        "V2V_LANGUAGE": language,
-    }
-    # Only write keys/paths if provided (don't overwrite with blank)
-    for k, v in [
-        ("V2V_OPENAI_API_KEY", openai_api_key),
-        ("V2V_ANTHROPIC_API_KEY", anthropic_api_key),
-        ("V2V_GOOGLE_API_KEY", google_api_key),
-        ("V2V_GROQ_API_KEY", groq_api_key),
-        ("V2V_OPENROUTER_API_KEY", openrouter_api_key),
-        ("V2V_MISTRAL_API_KEY", mistral_api_key),
+    # Scalar settings
+    for env_key, form_key in [
+        ("V2V_OBSIDIAN_VAULT_PATH", "obsidian_vault_path"),
+        ("V2V_ASR_PROVIDER", "asr_provider"),
+        ("V2V_LLM_MODEL", "llm_model"),
+        ("V2V_LANGUAGE", "language"),
+        ("V2V_WHISPER_DEVICE", "whisper_device"),
+        ("V2V_WHISPER_COMPUTE_TYPE", "whisper_compute_type"),
+        ("V2V_GOOGLE_BACKEND", "google_backend"),
+        ("V2V_GOOGLE_PROJECT", "google_project"),
+        ("V2V_GOOGLE_LOCATION", "google_location"),
+        ("V2V_GOOGLE_SERVICE_ACCOUNT_JSON", "google_service_account_json"),
     ]:
-        if v:
-            updates[k] = v
+        val = str(form.get(form_key, "") or "").strip()
+        if val:
+            env[env_key] = val
 
-    env.update({k: v for k, v in updates.items() if v})
+    # ASR model fields — driven entirely by the registry, no hardcoding here
+    for spec in ASR_ENGINES.values():
+        val = str(form.get(spec.form_field, "") or "").strip()
+        if val:
+            env[spec.env_var] = val
+
+    # API keys — only write if provided (never overwrite with blank)
+    for env_key, form_key in [
+        ("V2V_GOOGLE_API_KEY", "google_api_key"),
+        ("V2V_GROQ_API_KEY", "groq_api_key"),
+    ]:
+        val = str(form.get(form_key, "") or "").strip()
+        if val:
+            env[env_key] = val
+
     _write_env(env)
-
+    settings.reload()
     return RedirectResponse(url="/settings?saved=1", status_code=303)
 
 
 # ── Subjects HTML partials (for HTMX) ─────────────────────────────────────
 
+
 async def _render_subjects(request: Request, repo: Repository) -> HTMLResponse:
     subjects = await repo.get_subjects()
-    return templates.TemplateResponse(request, "partials/subjects_list.html", {
-        "subjects": subjects,
-    })
+    return templates.TemplateResponse(
+        request,
+        "partials/subjects_list.html",
+        {
+            "subjects": subjects,
+        },
+    )
 
 
 @router.get("/settings/subjects", response_class=HTMLResponse)
@@ -112,6 +135,7 @@ async def create_subject_htmx(
     repo: Repository = Depends(get_repo),
 ):
     import re
+
     clean_slug = re.sub(r"[^\w-]", "", slug.lower().replace(" ", "-"))
     await repo.create_subject(name=name, slug=clean_slug)
     return await _render_subjects(request, repo)
@@ -129,12 +153,19 @@ async def delete_subject_htmx(
 
 # ── Units (topics) HTML partials ──────────────────────────────────────────
 
-async def _render_units(request: Request, repo: Repository, subject_id: int) -> HTMLResponse:
+
+async def _render_units(
+    request: Request, repo: Repository, subject_id: int
+) -> HTMLResponse:
     units = await repo.get_topics(subject_id)
-    return templates.TemplateResponse(request, "partials/units_list.html", {
-        "units": units,
-        "subject_id": subject_id,
-    })
+    return templates.TemplateResponse(
+        request,
+        "partials/units_list.html",
+        {
+            "units": units,
+            "subject_id": subject_id,
+        },
+    )
 
 
 @router.get("/settings/subjects/{subject_id}/units", response_class=HTMLResponse)
@@ -157,13 +188,17 @@ async def create_unit_htmx(
     return await _render_units(request, repo, subject_id)
 
 
-@router.delete("/settings/subjects/{subject_id}/units/{unit_id}", response_class=HTMLResponse)
+@router.delete(
+    "/settings/subjects/{subject_id}/units/{unit_id}", response_class=HTMLResponse
+)
 async def delete_unit_htmx(
     request: Request,
     subject_id: int,
     unit_id: int,
     repo: Repository = Depends(get_repo),
 ):
-    await repo.db.conn.execute("DELETE FROM topics WHERE id = ? AND subject_id = ?", (unit_id, subject_id))
+    await repo.db.conn.execute(
+        "DELETE FROM topics WHERE id = ? AND subject_id = ?", (unit_id, subject_id)
+    )
     await repo.db.conn.commit()
     return await _render_units(request, repo, subject_id)

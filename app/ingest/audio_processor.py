@@ -22,9 +22,10 @@ SUPPORTED_FORMATS = {".mp3", ".wav", ".m4a", ".flac", ".ogg", ".aac", ".wma", ".
 @dataclass
 class AudioSegment:
     """A single chunk of audio to be transcribed."""
+
     path: str
-    start_time: int   # seconds from original file start
-    duration: int     # seconds
+    start_time: int  # seconds from original file start
+    duration: int  # seconds
 
     @property
     def end_time(self) -> int:
@@ -61,9 +62,13 @@ class AudioProcessor:
     def get_duration(self, audio_path: str) -> int:
         """Return duration in seconds using ffprobe."""
         cmd = [
-            "ffprobe", "-v", "error",
-            "-show_entries", "format=duration",
-            "-of", "default=noprint_wrappers=1:nokey=1",
+            "ffprobe",
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=noprint_wrappers=1:nokey=1",
             audio_path,
         ]
         result = subprocess.run(cmd, capture_output=True, text=True, check=True)
@@ -72,9 +77,13 @@ class AudioProcessor:
     def get_metadata(self, audio_path: str) -> dict:
         """Return full ffprobe metadata as a dict."""
         cmd = [
-            "ffprobe", "-v", "quiet",
-            "-print_format", "json",
-            "-show_format", "-show_streams",
+            "ffprobe",
+            "-v",
+            "quiet",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
             audio_path,
         ]
         result = subprocess.run(cmd, capture_output=True, text=True, check=True)
@@ -122,7 +131,9 @@ class AudioProcessor:
             chunk_path = str(Path(tmp_dir) / f"chunk_{idx:03d}.mp3")
 
             self._extract(audio_path, chunk_path, start, actual)
-            segments.append(AudioSegment(path=chunk_path, start_time=start, duration=actual))
+            segments.append(
+                AudioSegment(path=chunk_path, start_time=start, duration=actual)
+            )
 
             if end >= total:
                 break
@@ -135,19 +146,40 @@ class AudioProcessor:
     @staticmethod
     def _extract(input_path: str, output_path: str, start: int, duration: int) -> None:
         """Extract a chunk with ffmpeg, resampled to 16kHz mono."""
+        import os
+
+        if not os.path.exists(input_path):
+            raise RuntimeError(f"Audio file not found: {input_path}")
+
+        file_size = os.path.getsize(input_path)
+        if file_size == 0:
+            raise RuntimeError(f"Audio file is empty: {input_path}")
+
         cmd = [
-            "ffmpeg", "-y",
-            "-i", input_path,
-            "-ss", str(start),
-            "-t", str(duration),
-            "-c:a", "libmp3lame", "-q:a", "2",
-            "-ar", "16000",   # 16kHz — optimal for speech recognition
-            "-ac", "1",       # mono
+            "ffmpeg",
+            "-y",
+            "-i",
+            input_path,
+            "-ss",
+            str(start),
+            "-t",
+            str(duration),
+            "-c:a",
+            "libmp3lame",
+            "-q:a",
+            "2",
+            "-ar",
+            "16000",
+            "-ac",
+            "1",
             output_path,
         ]
         result = subprocess.run(cmd, capture_output=True, text=True)
         if result.returncode != 0:
-            raise RuntimeError(f"ffmpeg error:\n{result.stderr}")
+            raise RuntimeError(
+                f"ffmpeg error (exit {result.returncode}) for {input_path} "
+                f"(size={file_size}):\n{result.stderr[-1000:]}"
+            )
 
     @staticmethod
     def format_duration(seconds: int) -> str:

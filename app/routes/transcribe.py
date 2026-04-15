@@ -5,15 +5,24 @@ Routes: audio upload, job status, taxonomy management.
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request, UploadFile, File
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    Form,
+    HTTPException,
+    Request,
+    UploadFile,
+    File,
+)
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
-from app.config import settings
+from app.config import CLASS_TYPES, settings
 from app.db.repository import Repository
 from app.ingest.file_handler import FileHandler
 from app.ingest.pdf_handler import extract_pdf_text
-from app.models import ClassType, JobResponse
+from app.models import ClassType, JobResponse, get_class_type_label
 from app.tasks.transcription_job import run_transcription
 
 router = APIRouter()
@@ -30,26 +39,40 @@ def get_file_handler() -> FileHandler:
 
 # ── Pages ──────────────────────────────────────────────────────────────────
 
+
 @router.get("/", response_class=HTMLResponse)
 async def index(request: Request, repo: Repository = Depends(get_repo)):
     subjects = await repo.get_subjects()
-    return templates.TemplateResponse(request, "index.html", {
-        "subjects": subjects,
-        "class_types": list(ClassType),
-    })
+    return templates.TemplateResponse(
+        request,
+        "index.html",
+        {
+            "subjects": subjects,
+            "class_types": CLASS_TYPES,
+        },
+    )
 
 
 @router.get("/status/{job_id}", response_class=HTMLResponse)
-async def status_page(request: Request, job_id: str, repo: Repository = Depends(get_repo)):
+async def status_page(
+    request: Request, job_id: str, repo: Repository = Depends(get_repo)
+):
     job = await repo.get_job(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
-    return templates.TemplateResponse(request, "status.html", {
-        "job": job,
-    })
+    return templates.TemplateResponse(
+        request,
+        "status.html",
+        {
+            "job": job,
+            "class_types": CLASS_TYPES,
+            "get_class_type_label": get_class_type_label,
+        },
+    )
 
 
 # ── API ────────────────────────────────────────────────────────────────────
+
 
 @router.post("/api/transcribe")
 async def submit_transcription(
@@ -84,6 +107,7 @@ async def submit_transcription(
     if slides and slides.filename:
         import tempfile
         from pathlib import Path as _Path
+
         suffix = _Path(slides.filename).suffix.lower()
         if suffix != ".pdf":
             raise HTTPException(status_code=400, detail="Slides must be a PDF file.")
@@ -143,6 +167,7 @@ async def get_job_status(job_id: str, repo: Repository = Depends(get_repo)):
 
 # ── SSE progress stream ────────────────────────────────────────────────────
 
+
 @router.get("/api/events/{job_id}")
 async def job_events(job_id: str, repo: Repository = Depends(get_repo)):
     """Server-Sent Events stream — sends job status updates until terminal state."""
@@ -152,19 +177,24 @@ async def job_events(job_id: str, repo: Repository = Depends(get_repo)):
     TERMINAL = {"completed", "failed"}
 
     async def event_stream():
-        seen_status = None
-        for _ in range(300):   # max ~5 minutes of polling
+        seen_status = (None, None)
+        for _ in range(600):  # max ~10 minutes of polling
             job = await repo.get_job(job_id)
             if job is None:
-                yield "data: {\"error\": \"job not found\"}\n\n"
+                yield 'data: {"error": "job not found"}\n\n'
                 return
-            if job.status.value != seen_status:
-                seen_status = job.status.value
+            current_sig = (job.status.value, job.progress_detail)
+            if current_sig != seen_status:
+                seen_status = current_sig
                 import json
-                payload = json.dumps({
-                    "status": job.status.value,
-                    "error": job.error_message,
-                })
+
+                payload = json.dumps(
+                    {
+                        "status": job.status.value,
+                        "error": job.error_message,
+                        "progress_detail": job.progress_detail,
+                    }
+                )
                 yield f"data: {payload}\n\n"
             if job.status.value in TERMINAL:
                 return
@@ -175,14 +205,18 @@ async def job_events(job_id: str, repo: Repository = Depends(get_repo)):
 
 # ── Taxonomy API ───────────────────────────────────────────────────────────
 
+
 @router.get("/api/taxonomy/subjects")
 async def list_subjects(repo: Repository = Depends(get_repo)):
     return await repo.get_subjects()
 
 
 @router.post("/api/taxonomy/subjects")
-async def create_subject(name: str = Form(...), slug: str = Form(...), repo: Repository = Depends(get_repo)):
+async def create_subject(
+    name: str = Form(...), slug: str = Form(...), repo: Repository = Depends(get_repo)
+):
     import re
+
     clean_slug = re.sub(r"[^\w-]", "", slug.lower().replace(" ", "-"))
     try:
         return await repo.create_subject(name=name, slug=clean_slug)

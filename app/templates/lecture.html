@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% set active_page = 'history' %}
-{% block title %}{{ job.subject_name }} — {{ job.class_type.value|capitalize if job.class_type else 'Class' }} {{ job.class_number }} — Voice2Vault{% endblock %}
+{% block title %}{{ job.subject_name }} — {% if job.class_type %}{{ get_class_type_label(job.class_type.value) }}{% else %}Class{% endif %} {{ job.class_number }} — Voice2Vault{% endblock %}
 
 {% block content %}
 <div style="margin-bottom:0.5rem">
@@ -8,7 +8,7 @@
 </div>
 
 <div class="flex-between" style="margin-bottom:0.35rem">
-  <h1>{{ job.subject_name }} — {{ job.class_type.value|capitalize if job.class_type else 'Class' }} {{ job.class_number }}</h1>
+  <h1>{{ job.subject_name }} — {% if job.class_type %}{{ get_class_type_label(job.class_type.value) }}{% else %}Class{% endif %} {{ job.class_number }}</h1>
   <span class="badge badge-{{ job.status.value }}">{{ job.status.value }}</span>
 </div>
 
