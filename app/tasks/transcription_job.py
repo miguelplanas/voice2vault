@@ -119,6 +119,7 @@ async def _transcribe_audio(
 
     _TRANSIENT_MARKERS = ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED")
     _CHUNK_RETRY_WAITS = (30, 60, 120)  # seconds between per-chunk retry attempts
+    _CHUNK_RETRY_WAITS_GEMINI = (10, 20, 40)  # faster schedule for Gemini transient errors
 
     duration = processor.get_duration(str(audio_path))
     await repo.update_job_status(job_id, JobStatus.TRANSCRIBING)
@@ -126,9 +127,8 @@ async def _transcribe_audio(
     speed_factor = 0.3 if job_settings.asr_provider == "gemini" else 1.0
     if job_settings.asr_provider == "gemini":
         # Gemini audio understanding degrades on long chunks (dropped audio,
-        # decoding loops). Cap at 10 min regardless of the user-configured
-        # value, which is sized for Whisper.
-        effective_chunk_duration = min(job_settings.chunk_duration, 600)
+        # decoding loops). Cap at 5 min to minimise hallucination loops.
+        effective_chunk_duration = min(job_settings.chunk_duration, 300)
         effective_overlap = min(job_settings.chunk_overlap, 5)
     else:
         effective_chunk_duration = job_settings.chunk_duration
@@ -175,11 +175,12 @@ async def _transcribe_audio(
             chunk_text: Optional[str] = None
             last_exc: Optional[Exception] = None
 
+            chunk_retry_waits = _CHUNK_RETRY_WAITS_GEMINI if job_settings.asr_provider == "gemini" else _CHUNK_RETRY_WAITS
             for attempt, wait_after in enumerate(
-                [None, *_CHUNK_RETRY_WAITS], start=1
+                [None, *chunk_retry_waits], start=1
             ):
                 if wait_after is not None:
-                    retry_detail = f"{base_detail} · retry {attempt - 1}/{len(_CHUNK_RETRY_WAITS)} in {wait_after}s"
+                    retry_detail = f"{base_detail} · retry {attempt - 1}/{len(chunk_retry_waits)} in {wait_after}s"
                     await repo.update_job_progress(job_id, retry_detail)
                     logger.warning("Job %s — %s", job_id, retry_detail)
                     await asyncio.sleep(wait_after)
@@ -187,21 +188,34 @@ async def _transcribe_audio(
                 await repo.update_job_progress(job_id, base_detail)
                 logger.info("Job %s — %s (attempt %d)", job_id, base_detail, attempt)
                 try:
+                    kwargs = {"language": job_settings.language}
                     text = await asyncio.get_running_loop().run_in_executor(
-                        None, asr.transcribe, seg.path, job_settings.language
+                        None, lambda: asr.transcribe(seg.path, **kwargs)
                     )
                     chunk_text = _normalize_chunk_text(text, human_idx, total_chunks)
                     break
                 except Exception as exc:
                     last_exc = exc
                     exc_str = str(exc)
+                    # RECITATION is a Gemini false-positive — skip immediately, no retries.
+                    if "recitation" in exc_str.lower():
+                        break
                     is_transient = any(m in exc_str for m in _TRANSIENT_MARKERS)
-                    is_last_attempt = wait_after == _CHUNK_RETRY_WAITS[-1]
+                    is_last_attempt = wait_after == chunk_retry_waits[-1]
                     if not is_transient or is_last_attempt:
                         break
 
             if chunk_text is None:
                 error_msg = str(last_exc) if last_exc else "unknown ASR failure"
+                if "recitation" in error_msg.lower():
+                    placeholder = "[Segment unavailable — flagged by ASR]"
+                    logger.warning(
+                        "Job %s — chunk %d/%d skipped (RECITATION).",
+                        job_id, human_idx, total_chunks,
+                    )
+                    await repo.mark_chunk_completed(job_id, i, placeholder)
+                    raw_segments.append(placeholder)
+                    continue
                 await repo.mark_chunk_failed(job_id, i, error_msg)
                 raise last_exc or RuntimeError(error_msg)
 

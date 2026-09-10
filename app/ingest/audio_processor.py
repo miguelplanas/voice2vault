@@ -158,10 +158,10 @@ class AudioProcessor:
         cmd = [
             "ffmpeg",
             "-y",
-            "-i",
-            input_path,
             "-ss",
             str(start),
+            "-i",
+            input_path,
             "-t",
             str(duration),
             "-c:a",

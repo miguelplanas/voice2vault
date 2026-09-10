@@ -44,7 +44,13 @@ class GeminiProvider:
                 label=f"Gemini upload ({audio_path})",
             )
 
+            _FILE_PROCESS_TIMEOUT = 120
+            deadline = time.monotonic() + _FILE_PROCESS_TIMEOUT
             while audio_file.state.name == "PROCESSING":
+                if time.monotonic() > deadline:
+                    raise RuntimeError(
+                        "Gemini file processing timed out after 120 s. [UNAVAILABLE]"
+                    )
                 time.sleep(2)
                 audio_file = self._client.files.get(name=audio_file.name)
 
@@ -84,10 +90,16 @@ class GeminiProvider:
                 finish_reason,
                 safety,
             )
-            if any(kw in finish_reason for kw in ("SAFETY", "RECITATION")):
+            if "SAFETY" in finish_reason:
                 raise RuntimeError(
                     f"Gemini refused to transcribe this audio chunk "
                     f"(finish_reason={finish_reason})."
+                )
+            if "RECITATION" in finish_reason:
+                # Gemini falsely flagged the audio as reproducing memorised text.
+                # Retrying with a small temperature breaks the tie.
+                raise RuntimeError(
+                    f"Gemini flagged chunk as recitation — will retry. [UNAVAILABLE]"
                 )
             # MAX_TOKENS, OTHER, or unknown — treat as transient
             raise RuntimeError(

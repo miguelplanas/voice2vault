@@ -41,6 +41,16 @@ async def lifespan(app: FastAPI):
             runtime_settings.host,
         )
 
+    # Reset any jobs that were in-flight when the server last died.
+    # They can never complete without their background task, so mark them failed.
+    async with db.conn.execute(
+        "UPDATE jobs SET status = 'failed', error_message = 'Server restarted — please resubmit.'"
+        " WHERE status IN ('queued', 'ingesting', 'transcribing', 'generating', 'saving')"
+    ) as cur:
+        if cur.rowcount:
+            logger.warning("Reset %d orphaned job(s) to 'failed' on startup.", cur.rowcount)
+    await db.conn.commit()
+
     logger.info("Voice2Vault started. DB: %s", runtime_settings.db_path)
     yield
     await db.close()
